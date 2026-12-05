@@ -55,7 +55,7 @@ async function batchGet(spreadsheetId: string, ranges: string[], token: string):
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     console.error(`sheets batchGet ${spreadsheetId} failed: ${response.status} ${detail.slice(0, 500)}`);
-    throw new GraphBuildError(502, "Could not read the compendium sheets");
+    throw new GraphBuildError(502, `Could not read the compendium sheets (${response.status})`);
   }
   const body = (await response.json()) as { valueRanges?: { values?: unknown[][] }[] };
   return (body.valueRanges ?? []).map((range) => range.values ?? []);

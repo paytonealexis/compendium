@@ -40,6 +40,8 @@ Sample focuses in the fixture:
 
 ## Vercel
 
+The production deploy follows `main`. Until this pull request is merged, that deployment is only the starter commit and its URL 404s. The working site is the pull request preview.
+
 The owner imports the GitHub repo. In the import screen:
 
 1. Framework preset: **Vite**
