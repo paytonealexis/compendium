@@ -1,0 +1,90 @@
+:root {
+  color: #1a1a1a;
+  background: #f4f3ee;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-weight: 400;
+  font-synthesis: none;
+  text-rendering: geometricPrecision;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  background: #f4f3ee;
+}
+
+body {
+  user-select: none;
+}
+
+#graph {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #f4f3ee;
+  cursor: grab;
+}
+
+#graph.is-dragging {
+  cursor: grabbing;
+}
+
+.mark {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: 18px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 0;
+  pointer-events: none;
+}
+
+.loading,
+.error {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.loading {
+  font-size: 13px;
+}
+
+.error-box {
+  width: min(36em, 100%);
+  border: 1px solid #000;
+  background: #fff;
+  padding: 16px 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.error-box p {
+  margin: 0 0 8px;
+}
+
+.error-box p:last-child {
+  margin: 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

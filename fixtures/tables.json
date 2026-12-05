@@ -1,0 +1,390 @@
+{
+  "makers": [
+    {
+      "maker_id": "Q108301335",
+      "name": "Priya Kambli",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q139028481",
+      "name": "Carolle Benitah",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "M-000122",
+      "name": "Birthe Piontek",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q133633720",
+      "name": "Jessica Hines",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "M-000230",
+      "name": "Susan Worsham",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q18429352",
+      "name": "Viviane Sassen",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q1806120",
+      "name": "Larry Sultan",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q16205823",
+      "name": "Mona Kuhn",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q6259191",
+      "name": "John Stezaker",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q28421974",
+      "name": "Abigail Reynolds",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q42313483",
+      "name": "Olivia Parker",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q273696",
+      "name": "Mona Hatoum",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q454041",
+      "name": "Rachel Whiteread",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q159566",
+      "name": "Cy Twombly",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q275610",
+      "name": "Agnes Martin",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q2071722",
+      "name": "Hellen Van Meene",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q55640326",
+      "name": "Letha Wilson",
+      "categories": "ART",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "M-000250",
+      "name": "Emily De Margheriti",
+      "categories": "FIL",
+      "Check Status": "unchecked"
+    }
+  ],
+  "works": [
+    {
+      "work_id": "Q631103",
+      "title": "Mean Girls",
+      "category": "FIL",
+      "Check Status": "unchecked"
+    }
+  ],
+  "orgs": [
+    {
+      "org_id": "Q170599",
+      "name": "Arctic Monkeys",
+      "kind": "band",
+      "category": "MUS",
+      "Check Status": "unchecked"
+    },
+    {
+      "org_id": "O-000013",
+      "name": "STUMPS",
+      "kind": "band",
+      "category": "MUS",
+      "Check Status": "unchecked"
+    }
+  ],
+  "edges": [
+    {
+      "edge_id": "E0609",
+      "source_id": "Q139028481",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0610",
+      "source_id": "M-000122",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0611",
+      "source_id": "Q133633720",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0612",
+      "source_id": "M-000230",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0613",
+      "source_id": "Q18429352",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0614",
+      "source_id": "Q1806120",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0615",
+      "source_id": "Q16205823",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0616",
+      "source_id": "Q6259191",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0617",
+      "source_id": "Q28421974",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0618",
+      "source_id": "Q42313483",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0619",
+      "source_id": "Q273696",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0620",
+      "source_id": "Q454041",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0621",
+      "source_id": "Q159566",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0622",
+      "source_id": "Q275610",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0623",
+      "source_id": "Q2071722",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0624",
+      "source_id": "Q55640326",
+      "source_kind": "maker",
+      "target_id": "Q108301335",
+      "target_kind": "maker",
+      "type": "admiration",
+      "qualifier": "cited",
+      "evidence_quote": "Some of the artists whose work I find fascinating in no particular order are: Carolle Benitah, Birthe Piontek, Jessica Hines, Susan Worsham, Viviane Sassen, Larry Sultan, Mona Kuhn, John Stezaker, Abigail Reynolds, Olivia Parker, Mona Hatoum, Rachel Whiteread, Cy Twombly, Agnes Martin, Hellen Van Meene, Letha Wilson.",
+      "source_url": "https://www.strangefirecollective.com/qa-priya-kambli",
+      "source_title": "Q&A Priya Kambli",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0637",
+      "source_id": "Q631103",
+      "source_kind": "work",
+      "target_id": "M-000250",
+      "target_kind": "maker",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "I drew inspiration from Rachel McAdams in Mean Girls, I drew from Rose Byrne in Bridesmaids.",
+      "source_url": "https://www.russh.com/emily-de-margheriti/",
+      "source_title": "Emily De Margheriti",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0634",
+      "source_id": "Q170599",
+      "source_kind": "org",
+      "target_id": "O-000013",
+      "target_kind": "org",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "Artists like Phoenix, Bloc Party, Two Door Cinema Club and Arctic Monkeys have all been pivotal in our sound.",
+      "source_url": "https://www.russh.com/stumps-all-our-friends/",
+      "source_title": "Stumps All Our Friends",
+      "confidence": "stated",
+      "status": "verified"
+    }
+  ]
+}
