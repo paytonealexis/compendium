@@ -7,7 +7,7 @@ import {
   type NodeKind,
   type SheetRow,
   type SheetTables,
-} from "./types";
+} from "./types.js";
 
 const KINDS = new Set<NodeKind>(["maker", "work", "org"]);
 
