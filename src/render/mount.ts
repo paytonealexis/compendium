@@ -5,7 +5,7 @@ import { categoryColor } from "../graph/categories";
 import type { GraphResponse, NodeKind } from "../graph/types";
 
 const BACKGROUND = "#F4F3EE";
-const EDGE = "#A3A39B";
+const EDGE = "#9A9A9A";
 const FONT_FAMILY = "'IBM Plex Mono', ui-monospace, monospace";
 const BASE_FONT = 12;
 const BASE_BOX_H = 26;
@@ -13,6 +13,8 @@ const BASE_SWATCH = 7;
 const BASE_PAD_L = 6;
 const BASE_GAP = 6;
 const BASE_PAD_R = 8;
+const RUN_MS = 2600;
+const SETTLE_MS = 700;
 
 type NodeAttributes = {
   x: number;
@@ -22,6 +24,7 @@ type NodeAttributes = {
   color: string;
   kind: NodeKind;
   category: string;
+  fixed?: boolean;
 };
 
 type EdgeAttributes = {
@@ -31,6 +34,8 @@ type EdgeAttributes = {
 };
 
 type Box = { id: string; left: number; top: number; width: number; height: number };
+type Extent = { x: [number, number]; y: [number, number] };
+type Shape = { circle: number } | { hw: number; hh: number };
 
 const drag = { id: null as string | null, x: 0, y: 0 };
 
@@ -44,7 +49,7 @@ function metrics(scale: number) {
     padL: BASE_PAD_L * ratio,
     gap: BASE_GAP * ratio,
     padR: BASE_PAD_R * ratio,
-    arrow: 6 * ratio,
+    arrow: 12 * ratio,
   };
 }
 
@@ -72,6 +77,21 @@ function borderPoint(
   return { x: center.x + ux * distance, y: center.y + uy * distance };
 }
 
+function boundary(
+  center: { x: number; y: number },
+  toward: { x: number; y: number },
+  shape: Shape,
+): { x: number; y: number } | null {
+  if ("circle" in shape) {
+    const dx = toward.x - center.x;
+    const dy = toward.y - center.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) return null;
+    return { x: center.x + (dx / length) * shape.circle, y: center.y + (dy / length) * shape.circle };
+  }
+  return borderPoint(center, toward, shape.hw * 2, shape.hh * 2);
+}
+
 function drawArrow(
   context: CanvasRenderingContext2D,
   tip: { x: number; y: number },
@@ -79,18 +99,12 @@ function drawArrow(
   length: number,
 ): void {
   const angle = Math.atan2(tip.y - from.y, tip.x - from.x);
-  const spread = 0.42;
+  const spread = 0.46;
   context.fillStyle = EDGE;
   context.beginPath();
   context.moveTo(tip.x, tip.y);
-  context.lineTo(
-    tip.x - length * Math.cos(angle - spread),
-    tip.y - length * Math.sin(angle - spread),
-  );
-  context.lineTo(
-    tip.x - length * Math.cos(angle + spread),
-    tip.y - length * Math.sin(angle + spread),
-  );
+  context.lineTo(tip.x - length * Math.cos(angle - spread), tip.y - length * Math.sin(angle - spread));
+  context.lineTo(tip.x - length * Math.cos(angle + spread), tip.y - length * Math.sin(angle + spread));
   context.closePath();
   context.fill();
 }
@@ -112,9 +126,7 @@ function drawLabel(
   context.strokeStyle = "#000000";
   context.lineWidth = 1;
   context.strokeRect(left + 0.5, top + 0.5, width - 1, box.boxH - 1);
-  if (kind === "org") {
-    context.strokeRect(left + 3.5, top + 3.5, width - 7, box.boxH - 7);
-  }
+  if (kind === "org") context.strokeRect(left + 3.5, top + 3.5, width - 7, box.boxH - 7);
   context.fillStyle = color;
   context.fillRect(left + box.padL, center.y - box.swatch / 2, box.swatch, box.swatch);
   context.font = box.font;
@@ -130,11 +142,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     graph.addNode(node.id, {
       x: 0,
       y: 0,
-      size: 1,
+      size: node.kind === "work" ? 0.15 : 0.42,
       label: node.label,
       color: categoryColor(node.category),
       kind: node.kind,
       category: node.category,
+      fixed: false,
     });
   }
   const others = graph.nodes().filter((id) => id !== data.focus);
@@ -146,11 +159,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     graph.setNodeAttribute(id, "y", Math.sin(angle));
   });
   for (const edge of data.edges) {
-    graph.addEdgeWithKey(edge.id, edge.source, edge.target, {
-      size: 1,
-      color: EDGE,
-      type: "arrow",
-    });
+    graph.addEdgeWithKey(edge.id, edge.source, edge.target, { size: 1, color: EDGE, type: "line" });
   }
 
   const renderer = new Sigma(graph, container, {
@@ -160,10 +169,15 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     renderLabels: false,
     enableEdgeEvents: false,
     enableCameraRotation: false,
-    defaultEdgeType: "arrow",
+    defaultEdgeType: "line",
     defaultEdgeColor: EDGE,
     minEdgeThickness: 1,
-    stagePadding: 24,
+    stagePadding: 72,
+    zoomingRatio: 1.2,
+    zoomDuration: 200,
+    doubleClickZoomingRatio: 1.4,
+    minCameraRatio: 0.25,
+    maxCameraRatio: 2.5,
     labelFont: "IBM Plex Mono, ui-monospace, monospace",
     defaultDrawNodeHover: () => {},
     nodeReducer: (_id, attr) => {
@@ -172,11 +186,56 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
       }
       return { ...attr, type: "circle", size: 1, color: BACKGROUND, label: null, forceLabel: false };
     },
+    edgeReducer: (_id, attr) => ({ ...attr, hidden: true, type: "line", size: 0, color: EDGE }),
   });
 
   const overlay = renderer.createCanvas("markers", { beforeLayer: "mouse" });
   const context = overlay.getContext("2d");
   const boxes: Box[] = [];
+  const box = metrics(1);
+
+  const extentOf = (): Extent => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    graph.forEachNode((_id, attr) => {
+      minX = Math.min(minX, attr.x);
+      maxX = Math.max(maxX, attr.x);
+      minY = Math.min(minY, attr.y);
+      maxY = Math.max(maxY, attr.y);
+    });
+    if (!Number.isFinite(minX)) return { x: [-1, 1], y: [-1, 1] };
+    return { x: [minX, maxX], y: [minY, maxY] };
+  };
+
+  const labelPadding = (): number => {
+    const scratch = document.createElement("canvas").getContext("2d");
+    let inset = box.boxH / 2;
+    if (!scratch) return Math.ceil(inset + 28);
+    graph.forEachNode((_id, attr) => {
+      if (attr.kind === "work") {
+        inset = Math.max(inset, 10);
+        return;
+      }
+      inset = Math.max(inset, boxWidth(scratch, attr.label, 1) / 2, box.boxH / 2);
+    });
+    return Math.ceil(inset + 28);
+  };
+
+  const fit = () => {
+    renderer.setSetting("stagePadding", labelPadding());
+    if (graph.order <= 4) {
+      const extent = extentOf();
+      const span = Math.max(extent.x[1] - extent.x[0], extent.y[1] - extent.y[0], 0.001);
+      const half = (span * 2.4) / 2;
+      const cx = (extent.x[0] + extent.x[1]) / 2;
+      const cy = (extent.y[0] + extent.y[1]) / 2;
+      renderer.setCustomBBox({ x: [cx - half, cx + half], y: [cy - half, cy + half] });
+    }
+    renderer.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    renderer.refresh();
+  };
 
   const draw = () => {
     if (!context) return;
@@ -192,29 +251,29 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     context.clearRect(0, 0, width, height);
     boxes.length = 0;
 
-    const scale = 1;
-    const box = metrics(scale);
-    frameSmallGraph();
+    const place = (id: string) => {
+      const attr = graph.getNodeAttributes(id);
+      const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+      const shape: Shape =
+        attr.kind === "work"
+          ? { circle: renderer.getNodeDisplayData(id)?.size ?? 6 }
+          : { hw: boxWidth(context, attr.label, 1) / 2, hh: box.boxH / 2 };
+      return { attr, center, shape };
+    };
 
+    context.strokeStyle = EDGE;
+    context.lineWidth = 1;
     graph.forEachEdge((_edge, _attr, source, target) => {
-      const sourceAttr = graph.getNodeAttributes(source);
-      const targetAttr = graph.getNodeAttributes(target);
-      if (targetAttr.kind === "work") return;
-      const sourcePoint = renderer.graphToViewport({ x: sourceAttr.x, y: sourceAttr.y });
-      const targetPoint = renderer.graphToViewport({ x: targetAttr.x, y: targetAttr.y });
-      const widthPx = boxWidth(context, targetAttr.label, scale);
-      const tip = borderPoint(targetPoint, sourcePoint, widthPx, box.boxH);
-      if (tip) {
-        const dx = tip.x - targetPoint.x;
-        const dy = tip.y - targetPoint.y;
-        const length = Math.hypot(dx, dy) || 1;
-        drawArrow(
-          context,
-          { x: tip.x + (dx / length) * 3, y: tip.y + (dy / length) * 3 },
-          sourcePoint,
-          box.arrow,
-        );
-      }
+      const from = place(source);
+      const to = place(target);
+      const start = boundary(from.center, to.center, from.shape);
+      const end = boundary(to.center, from.center, to.shape);
+      if (!start || !end) return;
+      context.beginPath();
+      context.moveTo(start.x, start.y);
+      context.lineTo(end.x, end.y);
+      context.stroke();
+      drawArrow(context, end, start, box.arrow);
     });
 
     const ids = graph.nodes().filter((id) => id !== data.focus);
@@ -223,8 +282,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
       const attr = graph.getNodeAttributes(id);
       if (attr.kind === "work") continue;
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-      const widthPx = boxWidth(context, attr.label, scale);
-      drawLabel(context, center, widthPx, attr.label, attr.color, attr.kind, scale);
+      const widthPx = boxWidth(context, attr.label, 1);
+      drawLabel(context, center, widthPx, attr.label, attr.color, attr.kind, 1);
       boxes.push({
         id,
         left: center.x - widthPx / 2,
@@ -235,102 +294,33 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     }
   };
 
-  let frameToken = "";
-  const frameSmallGraph = () => {
-    if (graph.order > 4) {
-      if (frameToken !== "") {
-        renderer.setCustomBBox(null);
-        frameToken = "";
-      }
-      return;
-    }
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    graph.forEachNode((_id, attr) => {
-      minX = Math.min(minX, attr.x);
-      maxX = Math.max(maxX, attr.x);
-      minY = Math.min(minY, attr.y);
-      maxY = Math.max(maxY, attr.y);
-    });
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    const span = Math.max(maxX - minX, maxY - minY, 0.001);
-    const half = (span * 3.4) / 2;
-    const token = `${cx.toFixed(2)}:${cy.toFixed(2)}:${half.toFixed(2)}`;
-    if (token === frameToken) return;
-    frameToken = token;
-    renderer.setCustomBBox({ x: [cx - half, cx + half], y: [cy - half, cy + half] });
-  };
-
   renderer.on("afterRender", draw);
 
   const hit = (x: number, y: number): string | null => {
     for (let i = boxes.length - 1; i >= 0; i--) {
-      const box = boxes[i];
-      if (x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height) {
-        return box.id;
-      }
+      const item = boxes[i];
+      if (x >= item.left && x <= item.left + item.width && y >= item.top && y <= item.top + item.height) return item.id;
     }
     let found: string | null = null;
     graph.forEachNode((id, attr) => {
       if (attr.kind !== "work") return;
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-      const radius = renderer.getNodeDisplayData(id)?.size ?? 5;
-      if (Math.hypot(x - center.x, y - center.y) <= radius + 4) found = id;
+      const radius = renderer.getNodeDisplayData(id)?.size ?? 6;
+      if (Math.hypot(x - center.x, y - center.y) <= radius + 6) found = id;
     });
     return found;
   };
 
-  const mouse = renderer.getMouseCaptor();
-  const mouseCanvas = renderer.getCanvases().mouse;
-
-  mouse.on("mousedown", (event) => {
-    const original = event.original;
-    if ("button" in original && original.button !== 0) return;
-    const id = hit(event.x, event.y);
-    if (!id) return;
-    event.preventSigmaDefault();
-    event.original.preventDefault();
-    const position = renderer.viewportToGraph({ x: event.x, y: event.y });
-    drag.id = id;
-    drag.x = position.x;
-    drag.y = position.y;
-    container.classList.add("is-dragging");
-  });
-
-  if (mouseCanvas) mouseCanvas.style.cursor = "grab";
-
-  mouse.on("mousemovebody", (event) => {
-    if (!drag.id) return;
-    event.preventSigmaDefault();
-    event.original.preventDefault();
-    const position = renderer.viewportToGraph({ x: event.x, y: event.y });
-    drag.x = position.x;
-    drag.y = position.y;
-    graph.setNodeAttribute(drag.id, "x", position.x);
-    graph.setNodeAttribute(drag.id, "y", position.y);
-    if (mouseCanvas) mouseCanvas.style.cursor = "grabbing";
-  });
-
-  const endDrag = () => {
-    drag.id = null;
-    container.classList.remove("is-dragging");
-    if (mouseCanvas) mouseCanvas.style.cursor = "grab";
-  };
-  mouse.on("mouseup", endDrag);
-
   const layout = new FA2Layout(graph, {
     settings: {
-      gravity: 0.4,
-      scalingRatio: 12,
+      gravity: 0.35,
+      scalingRatio: 8,
       slowDown: 8,
       barnesHutOptimize: false,
       strongGravityMode: false,
       linLogMode: false,
       outboundAttractionDistribution: false,
-      adjustSizes: false,
+      adjustSizes: true,
       edgeWeightInfluence: 0,
     },
     outputReducer: (key, attr) => {
@@ -341,14 +331,97 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
       return attr;
     },
   });
-  layout.start();
 
-  const refresh = () => renderer.refresh();
-  document.fonts.ready.then(refresh).catch(() => {});
-  document.fonts.addEventListener("loadingdone", refresh);
+  let stopped = false;
+  const timers: number[] = [];
+  const later = (ms: number, fn: () => void) => {
+    const id = window.setTimeout(() => {
+      if (!stopped) fn();
+    }, ms);
+    timers.push(id);
+  };
+
+  const camera = renderer.getCamera();
+  const mouse = renderer.getMouseCaptor();
+  const mouseCanvas = renderer.getCanvases().mouse;
+  if (mouseCanvas) mouseCanvas.style.cursor = "grab";
+
+  const moveTo = (id: string, x: number, y: number) => {
+    const position = renderer.viewportToGraph({ x, y });
+    drag.x = position.x;
+    drag.y = position.y;
+    graph.setNodeAttribute(id, "x", position.x);
+    graph.setNodeAttribute(id, "y", position.y);
+  };
+
+  const startDrag = (id: string, x: number, y: number) => {
+    if (drag.id) return;
+    layout.stop();
+    if (!renderer.getCustomBBox()) renderer.setCustomBBox(extentOf());
+    drag.id = id;
+    graph.setNodeAttribute(id, "fixed", true);
+    moveTo(id, x, y);
+    camera.disable();
+    container.classList.add("is-dragging");
+    if (mouseCanvas) mouseCanvas.style.cursor = "grabbing";
+  };
+
+  const endDrag = () => {
+    const id = drag.id;
+    if (!id) return;
+    drag.id = null;
+    camera.enable();
+    container.classList.remove("is-dragging");
+    if (mouseCanvas) mouseCanvas.style.cursor = "grab";
+    layout.start();
+    later(SETTLE_MS, () => {
+      layout.stop();
+      if (graph.hasNode(id)) graph.setNodeAttribute(id, "fixed", false);
+    });
+  };
+
+  mouse.on("mousedown", (event) => {
+    const original = event.original;
+    if ("button" in original && original.button !== 0) return;
+    const id = hit(event.x, event.y);
+    if (!id) return;
+    event.preventSigmaDefault();
+    event.original.preventDefault();
+    startDrag(id, event.x, event.y);
+  });
+
+  renderer.on("downNode", ({ node, event }) => {
+    event.preventSigmaDefault();
+    startDrag(node, event.x, event.y);
+  });
+
+  mouse.on("mousemovebody", (event) => {
+    if (!drag.id) return;
+    event.preventSigmaDefault();
+    event.original.preventDefault();
+    moveTo(drag.id, event.x, event.y);
+  });
+
+  mouse.on("mouseup", endDrag);
+
+  layout.start();
+  later(RUN_MS, () => {
+    if (drag.id) return;
+    layout.stop();
+    fit();
+  });
+
+  const refit = () => {
+    if (drag.id || layout.isRunning()) return;
+    fit();
+  };
+  document.fonts.ready.then(refit).catch(() => {});
+  document.fonts.addEventListener("loadingdone", refit);
 
   return () => {
-    document.fonts.removeEventListener("loadingdone", refresh);
+    stopped = true;
+    for (const id of timers) window.clearTimeout(id);
+    document.fonts.removeEventListener("loadingdone", refit);
     layout.kill();
     renderer.kill();
   };
