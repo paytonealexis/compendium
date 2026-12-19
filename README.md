@@ -71,4 +71,4 @@ The function uses the readonly scope `https://www.googleapis.com/auth/spreadshee
 
 ## Stack
 
-Vite, TypeScript, sigma.js 3, graphology, and graphology-layout-forceatlas2 in a web worker. Makers are white rectangles with a category-color square. Works are small colored dots. Orgs use the same rectangle with a double border. Edges are straight and light gray, with the arrowhead pointing from source to target.
+Vite, TypeScript, sigma.js 3, graphology, and graphology-layout-forceatlas2 in a web worker. Makers are white rectangles with a category-color square. Works are small colored dots. Orgs use the same rectangle with a double border. Edges are plain 1px straight gray lines.

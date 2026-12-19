@@ -49,7 +49,6 @@ function metrics(scale: number) {
     padL: BASE_PAD_L * ratio,
     gap: BASE_GAP * ratio,
     padR: BASE_PAD_R * ratio,
-    arrow: 12 * ratio,
   };
 }
 
@@ -90,23 +89,6 @@ function boundary(
     return { x: center.x + (dx / length) * shape.circle, y: center.y + (dy / length) * shape.circle };
   }
   return borderPoint(center, toward, shape.hw * 2, shape.hh * 2);
-}
-
-function drawArrow(
-  context: CanvasRenderingContext2D,
-  tip: { x: number; y: number },
-  from: { x: number; y: number },
-  length: number,
-): void {
-  const angle = Math.atan2(tip.y - from.y, tip.x - from.x);
-  const spread = 0.46;
-  context.fillStyle = EDGE;
-  context.beginPath();
-  context.moveTo(tip.x, tip.y);
-  context.lineTo(tip.x - length * Math.cos(angle - spread), tip.y - length * Math.sin(angle - spread));
-  context.lineTo(tip.x - length * Math.cos(angle + spread), tip.y - length * Math.sin(angle + spread));
-  context.closePath();
-  context.fill();
 }
 
 function drawLabel(
@@ -273,7 +255,6 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
       context.moveTo(start.x, start.y);
       context.lineTo(end.x, end.y);
       context.stroke();
-      drawArrow(context, end, start, box.arrow);
     });
 
     const ids = graph.nodes().filter((id) => id !== data.focus);
