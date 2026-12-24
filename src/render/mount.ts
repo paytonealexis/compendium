@@ -1,18 +1,22 @@
 import Graph from "graphology";
 import FA2Layout from "graphology-layout-forceatlas2/worker";
 import Sigma from "sigma";
-import { categoryColor } from "../graph/categories";
+import {
+  categoryColor,
+  categoryHover,
+  categoryLabel,
+  categorySelectedText,
+} from "../graph/categories";
 import type { GraphResponse, NodeKind } from "../graph/types";
 
-const BACKGROUND = "#F4F3EE";
-const EDGE = "#9A9A9A";
-const FONT_FAMILY = "'IBM Plex Mono', ui-monospace, monospace";
+const BACKGROUND = "#F1EDEB";
+const CARD = "#FCFBFA";
+const INK = "#1E1208";
+const EDGE = "#1E1208";
+const FONT_FAMILY = '"Geist Mono", ui-monospace, monospace';
 const BASE_FONT = 12;
-const BASE_BOX_H = 26;
-const BASE_SWATCH = 7;
-const BASE_PAD_L = 6;
-const BASE_GAP = 6;
-const BASE_PAD_R = 8;
+const BASE_BOX_H = 28;
+const BASE_PAD_X = 10;
 const RUN_MS = 2600;
 const SETTLE_MS = 700;
 
@@ -37,25 +41,29 @@ type Box = { id: string; left: number; top: number; width: number; height: numbe
 type Extent = { x: [number, number]; y: [number, number] };
 type Shape = { circle: number } | { hw: number; hh: number };
 
+export type GraphView = {
+  destroy: () => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  fit: () => void;
+};
+
 const drag = { id: null as string | null, x: 0, y: 0 };
 
 function metrics(scale: number) {
   const fontSize = Math.max(9, BASE_FONT * scale);
   const ratio = fontSize / BASE_FONT;
   return {
-    font: `${fontSize}px ${FONT_FAMILY}`,
+    font: `500 ${fontSize}px ${FONT_FAMILY}`,
     boxH: BASE_BOX_H * ratio,
-    swatch: BASE_SWATCH * ratio,
-    padL: BASE_PAD_L * ratio,
-    gap: BASE_GAP * ratio,
-    padR: BASE_PAD_R * ratio,
+    padX: BASE_PAD_X * ratio,
   };
 }
 
 function boxWidth(context: CanvasRenderingContext2D, label: string, scale: number): number {
   const box = metrics(scale);
   context.font = box.font;
-  return Math.ceil(box.padL + box.swatch + box.gap + context.measureText(label).width + box.padR);
+  return Math.ceil(box.padX * 2 + context.measureText(label).width);
 }
 
 function borderPoint(
@@ -96,29 +104,52 @@ function drawLabel(
   center: { x: number; y: number },
   width: number,
   label: string,
-  color: string,
-  kind: NodeKind,
-  scale: number,
+  category: string,
+  selected: boolean,
+  hovered: boolean,
 ): void {
-  const box = metrics(scale);
+  const box = metrics(1);
   const left = center.x - width / 2;
   const top = center.y - box.boxH / 2;
-  context.fillStyle = "#ffffff";
+  const primary = categoryColor(category);
+  context.fillStyle = selected ? primary : hovered ? categoryHover(category) : CARD;
   context.fillRect(left, top, width, box.boxH);
-  context.strokeStyle = "#000000";
-  context.lineWidth = 1;
-  context.strokeRect(left + 0.5, top + 0.5, width - 1, box.boxH - 1);
-  if (kind === "org") context.strokeRect(left + 3.5, top + 3.5, width - 7, box.boxH - 7);
-  context.fillStyle = color;
-  context.fillRect(left + box.padL, center.y - box.swatch / 2, box.swatch, box.swatch);
+  context.strokeStyle = primary;
+  context.lineWidth = 1.5;
+  context.strokeRect(left + 0.75, top + 0.75, width - 1.5, box.boxH - 1.5);
   context.font = box.font;
-  context.fillStyle = "#1a1a1a";
-  context.textAlign = "left";
+  context.fillStyle = selected ? categorySelectedText(category) : primary;
+  context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(label, left + box.padL + box.swatch + box.gap, center.y);
+  context.fillText(label, center.x, center.y);
 }
 
-export function mountGraph(container: HTMLElement, data: GraphResponse): () => void {
+function drawTooltip(
+  context: CanvasRenderingContext2D,
+  center: { x: number; y: number },
+  boxH: number,
+  text: string,
+): void {
+  context.font = `400 11px ${FONT_FAMILY}`;
+  const width = Math.ceil(context.measureText(text).width + 16);
+  const height = 22;
+  const left = center.x - width / 2;
+  const top = center.y - boxH / 2 - height - 8;
+  context.fillStyle = INK;
+  context.fillRect(left, top, width, height);
+  context.beginPath();
+  context.moveTo(center.x - 5, top + height);
+  context.lineTo(center.x + 5, top + height);
+  context.lineTo(center.x, top + height + 6);
+  context.closePath();
+  context.fill();
+  context.fillStyle = CARD;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(text, center.x, top + height / 2);
+}
+
+export function mountGraph(container: HTMLElement, data: GraphResponse): GraphView {
   const graph = new Graph<NodeAttributes, EdgeAttributes>({ type: "directed", multi: true });
   for (const node of data.nodes) {
     graph.addNode(node.id, {
@@ -133,14 +164,17 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     });
   }
   const others = graph.nodes().filter((id) => id !== data.focus);
-  graph.setNodeAttribute(data.focus, "x", 0);
-  graph.setNodeAttribute(data.focus, "y", 0);
+  if (graph.hasNode(data.focus)) {
+    graph.setNodeAttribute(data.focus, "x", 0);
+    graph.setNodeAttribute(data.focus, "y", 0);
+  }
   others.forEach((id, index) => {
     const angle = (2 * Math.PI * index) / Math.max(others.length, 1) - Math.PI / 2;
     graph.setNodeAttribute(id, "x", Math.cos(angle));
     graph.setNodeAttribute(id, "y", Math.sin(angle));
   });
   for (const edge of data.edges) {
+    if (!graph.hasNode(edge.source) || !graph.hasNode(edge.target)) continue;
     graph.addEdgeWithKey(edge.id, edge.source, edge.target, { size: 1, color: EDGE, type: "line" });
   }
 
@@ -154,13 +188,13 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     defaultEdgeType: "line",
     defaultEdgeColor: EDGE,
     minEdgeThickness: 1,
-    stagePadding: 72,
-    zoomingRatio: 1.2,
+    stagePadding: 88,
+    zoomingRatio: 1.08,
     zoomDuration: 200,
-    doubleClickZoomingRatio: 1.4,
+    doubleClickZoomingRatio: 1.2,
     minCameraRatio: 0.25,
     maxCameraRatio: 2.5,
-    labelFont: "IBM Plex Mono, ui-monospace, monospace",
+    labelFont: "Geist Mono, ui-monospace, monospace",
     defaultDrawNodeHover: () => {},
     nodeReducer: (_id, attr) => {
       if (attr.kind === "work") {
@@ -175,6 +209,9 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
   const context = overlay.getContext("2d");
   const boxes: Box[] = [];
   const box = metrics(1);
+  let hovered: string | null = null;
+  let selected: string | null = data.focus;
+  let press: { id: string; x: number; y: number } | null = null;
 
   const extentOf = (): Extent => {
     let minX = Infinity;
@@ -194,7 +231,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
   const labelPadding = (): number => {
     const scratch = document.createElement("canvas").getContext("2d");
     let inset = box.boxH / 2;
-    if (!scratch) return Math.ceil(inset + 28);
+    if (!scratch) return Math.ceil(inset + 36);
     graph.forEachNode((_id, attr) => {
       if (attr.kind === "work") {
         inset = Math.max(inset, 10);
@@ -202,11 +239,11 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
       }
       inset = Math.max(inset, boxWidth(scratch, attr.label, 1) / 2, box.boxH / 2);
     });
-    return Math.ceil(inset + 28);
+    return Math.ceil(inset + 36);
   };
 
   const fit = () => {
-    renderer.setSetting("stagePadding", labelPadding());
+    renderer.setSetting("stagePadding", Math.max(labelPadding(), 96));
     if (graph.order <= 4) {
       const extent = extentOf();
       const span = Math.max(extent.x[1] - extent.x[0], extent.y[1] - extent.y[0], 0.001);
@@ -215,8 +252,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
       const cy = (extent.y[0] + extent.y[1]) / 2;
       renderer.setCustomBBox({ x: [cx - half, cx + half], y: [cy - half, cy + half] });
     }
-    // Leave the bottom-left clear for the filter bar.
-    renderer.getCamera().setState({ x: 0.5, y: 0.58, ratio: 1, angle: 0 });
+    renderer.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
     renderer.refresh();
   };
 
@@ -315,7 +351,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
       if (attr.kind === "work") continue;
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       const widthPx = boxWidth(context, attr.label, 1);
-      drawLabel(context, center, widthPx, attr.label, attr.color, attr.kind, 1);
+      const isSelected = id === data.focus || id === selected;
+      drawLabel(context, center, widthPx, attr.label, attr.category, isSelected, id === hovered);
       boxes.push({
         id,
         left: center.x - widthPx / 2,
@@ -323,6 +360,14 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
         width: widthPx,
         height: box.boxH,
       });
+    }
+
+    if (hovered && graph.hasNode(hovered) && !drag.id) {
+      const attr = graph.getNodeAttributes(hovered);
+      if (attr.kind !== "work") {
+        const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+        drawTooltip(context, center, box.boxH, categoryLabel(attr.category, attr.kind));
+      }
     }
   };
 
@@ -391,6 +436,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     layout.stop();
     if (!renderer.getCustomBBox()) renderer.setCustomBBox(extentOf());
     drag.id = id;
+    hovered = null;
     graph.setNodeAttribute(id, "fixed", true);
     moveTo(id, x, y);
     camera.disable();
@@ -419,22 +465,44 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
     if (!id) return;
     event.preventSigmaDefault();
     event.original.preventDefault();
-    startDrag(id, event.x, event.y);
+    press = { id, x: event.x, y: event.y };
   });
 
   renderer.on("downNode", ({ node, event }) => {
     event.preventSigmaDefault();
-    startDrag(node, event.x, event.y);
+    press = { id: node, x: event.x, y: event.y };
   });
 
   mouse.on("mousemovebody", (event) => {
-    if (!drag.id) return;
-    event.preventSigmaDefault();
-    event.original.preventDefault();
-    moveTo(drag.id, event.x, event.y);
+    if (press && !drag.id && Math.hypot(event.x - press.x, event.y - press.y) > 4) {
+      startDrag(press.id, event.x, event.y);
+    }
+    if (drag.id) {
+      event.preventSigmaDefault();
+      event.original.preventDefault();
+      moveTo(drag.id, event.x, event.y);
+      return;
+    }
+    const next = hit(event.x, event.y);
+    if (next !== hovered) {
+      hovered = next;
+      if (mouseCanvas) mouseCanvas.style.cursor = next ? "pointer" : "grab";
+      renderer.refresh();
+    }
   });
 
-  mouse.on("mouseup", endDrag);
+  mouse.on("mouseup", () => {
+    if (drag.id) {
+      endDrag();
+      press = null;
+      return;
+    }
+    if (press) {
+      selected = press.id;
+      press = null;
+      renderer.refresh();
+    }
+  });
 
   layout.start();
   later(RUN_MS, () => {
@@ -450,11 +518,16 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
   document.fonts.ready.then(refit).catch(() => {});
   document.fonts.addEventListener("loadingdone", refit);
 
-  return () => {
-    stopped = true;
-    for (const id of timers) window.clearTimeout(id);
-    document.fonts.removeEventListener("loadingdone", refit);
-    layout.kill();
-    renderer.kill();
+  return {
+    zoomIn: () => camera.animatedZoom({ duration: 200 }),
+    zoomOut: () => camera.animatedUnzoom({ duration: 200 }),
+    fit: settleView,
+    destroy: () => {
+      stopped = true;
+      for (const id of timers) window.clearTimeout(id);
+      document.fonts.removeEventListener("loadingdone", refit);
+      layout.kill();
+      renderer.kill();
+    },
   };
 }

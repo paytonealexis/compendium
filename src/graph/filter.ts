@@ -1,40 +1,41 @@
-import { primaryCategory } from "./categories";
+import { categoryFamily } from "./categories";
 import type { GraphResponse } from "./types";
 
-export type InfluenceStop = "all" | "x2" | "x7";
+export type InfluenceStop = "all" | "x2" | "x3" | "x5" | "x7";
+export type ConnectionType = "admiration" | "influence";
+
+export const INFLUENCE_STOPS: InfluenceStop[] = ["all", "x2", "x3", "x5", "x7"];
+export const CONNECTION_TYPES: ConnectionType[] = ["admiration", "influence"];
 
 export interface FilterState {
   influence: InfluenceStop;
   includeWorks: boolean;
   hiddenCategories: string[];
+  hiddenConnections: ConnectionType[];
 }
-
-const MAIN_CATEGORIES = ["ART", "FIL", "LIT", "MUS"];
 
 export function minDegree(stop: InfluenceStop): number {
   if (stop === "x7") return 7;
+  if (stop === "x5") return 5;
+  if (stop === "x3") return 3;
   if (stop === "x2") return 2;
   return 1;
 }
 
-/** Categories present on the loaded neighborhood, main codes first. */
-export function categoriesIn(data: GraphResponse): string[] {
-  const seen = new Set<string>();
-  for (const node of data.nodes) {
-    const category = primaryCategory(node.category);
-    if (category) seen.add(category);
-  }
-  const main = MAIN_CATEGORIES.filter((category) => seen.has(category));
-  const rest = [...seen].filter((category) => !MAIN_CATEGORIES.includes(category)).sort();
-  return [...main, ...rest];
+function edgeAllowed(type: string, hidden: Set<string>): boolean {
+  const kind = type.trim().toLowerCase();
+  if (kind === "admiration" || kind === "influence") return !hidden.has(kind);
+  return true;
 }
 
 /**
  * Hide nodes under the influence stop or in a switched-off category.
  * The focus node stays. Works stay only when included and still tied to a visible node.
+ * Admiration and influence edges can be switched off independently.
  */
 export function applyFilters(data: GraphResponse, state: FilterState): GraphResponse {
-  const hidden = new Set(state.hiddenCategories.map((category) => category.toUpperCase()));
+  const hidden = new Set(state.hiddenCategories.map((category) => category.toLowerCase()));
+  const hiddenConnections = new Set(state.hiddenConnections);
   const floor = minDegree(state.influence);
   const keep = new Set<string>();
 
@@ -44,13 +45,18 @@ export function applyFilters(data: GraphResponse, state: FilterState): GraphResp
       continue;
     }
     if (node.kind === "work" && !state.includeWorks) continue;
-    const category = primaryCategory(node.category);
-    if (category && hidden.has(category)) continue;
+    const family = categoryFamily(node.category);
+    if (family && hidden.has(family)) continue;
     if (node.kind !== "work" && node.totalDegree < floor) continue;
     keep.add(node.id);
   }
 
-  let edges = data.edges.filter((edge) => keep.has(edge.source) && keep.has(edge.target));
+  const visibleEdges = () =>
+    data.edges.filter(
+      (edge) => keep.has(edge.source) && keep.has(edge.target) && edgeAllowed(edge.type, hiddenConnections),
+    );
+
+  let edges = visibleEdges();
   if (state.includeWorks) {
     const linked = new Set<string>();
     for (const edge of edges) {
@@ -62,7 +68,7 @@ export function applyFilters(data: GraphResponse, state: FilterState): GraphResp
         keep.delete(node.id);
       }
     }
-    edges = data.edges.filter((edge) => keep.has(edge.source) && keep.has(edge.target));
+    edges = visibleEdges();
   }
 
   return {

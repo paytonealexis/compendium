@@ -2,7 +2,7 @@
 
 A force-directed graph of culture connections. Makers, works, and orgs are nodes. Verified influence and admiration are edges. This step opens on one node and its neighbors.
 
-The page defaults to Priya Kambli (`Q108301335`). Another node is `/?focus=<id>`.
+The page defaults to Priya Kambli (`Q108301335`). Another node is `/?focus=<id>`. Search and the random button use `GET /api/search`.
 
 ## Local
 

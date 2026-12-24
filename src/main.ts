@@ -1,9 +1,8 @@
-import "@fontsource/ibm-plex-mono/400.css";
 import "./style.css";
 import { applyFilters, type FilterState } from "./graph/filter";
 import type { GraphResponse } from "./graph/types";
-import { mountFilterBar } from "./render/filter-bar";
-import { mountGraph } from "./render/mount";
+import { mountChrome } from "./render/chrome";
+import { mountGraph, type GraphView } from "./render/mount";
 
 const app = document.querySelector<HTMLElement>("#app");
 if (!app) throw new Error("missing #app");
@@ -50,31 +49,32 @@ function showGraph(data: GraphResponse): void {
   const graph = document.createElement("div");
   graph.id = "graph";
   graph.dataset.focus = data.focus;
-  const mark = document.createElement("p");
-  mark.className = "mark";
-  mark.textContent = "compendium";
   const list = document.createElement("ul");
   list.className = "sr-only";
-  app!.append(graph, mark, list);
+  app!.append(graph, list);
 
-  const state: FilterState = { influence: "all", includeWorks: false, hiddenCategories: [] };
-  let stop: (() => void) | null = null;
-  const bar = mountFilterBar(app!, data, state, () => render());
+  const state: FilterState = {
+    influence: "all",
+    includeWorks: false,
+    hiddenCategories: [],
+    hiddenConnections: [],
+  };
+  let view: GraphView | null = null;
+  mountChrome(app!, state, () => render(), () => view);
 
   const render = () => {
-    stop?.();
-    const view = applyFilters(data, state);
-    graph.dataset.nodes = String(view.nodes.length);
-    graph.dataset.edges = String(view.edges.length);
+    view?.destroy();
+    const filtered = applyFilters(data, state);
+    graph.dataset.nodes = String(filtered.nodes.length);
+    graph.dataset.edges = String(filtered.edges.length);
     list.replaceChildren();
-    for (const node of view.nodes) {
+    for (const node of filtered.nodes) {
       const item = document.createElement("li");
       item.textContent = `${node.label}, ${node.kind}`;
       item.dataset.id = node.id;
       list.append(item);
     }
-    bar.setCount(view.nodes.length, view.edges.length);
-    stop = mountGraph(graph, view);
+    view = mountGraph(graph, filtered);
   };
 
   render();

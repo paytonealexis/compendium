@@ -250,12 +250,13 @@ describe("fixture", () => {
 
 describe("category colors", () => {
   it("maps the sheet codes and leaves unknown codes gray", () => {
-    expect(categoryColor("ART")).toBe("#E63946");
-    expect(categoryColor("FIL")).toBe("#2A9D8F");
-    expect(categoryColor("LIT")).toBe("#F4A261");
-    expect(categoryColor("MUS")).toBe("#3A86FF");
-    expect(categoryColor("ART; FIL")).toBe("#E63946");
-    expect(categoryColor("ARC")).toBe("#8D6E63");
+    expect(categoryColor("ART")).toBe("#D7142B");
+    expect(categoryColor("PHO")).toBe("#D7142B");
+    expect(categoryColor("FIL")).toBe("#04A875");
+    expect(categoryColor("LIT")).toBe("#FF7700");
+    expect(categoryColor("MUS")).toBe("#1A2BEB");
+    expect(categoryColor("ARC")).toBe("#A80492");
+    expect(categoryColor("ART; FIL")).toBe("#D7142B");
     expect(categoryColor("ZZZ")).toBe(NEUTRAL_CATEGORY);
     expect(categoryColor("")).toBe(NEUTRAL_CATEGORY);
   });

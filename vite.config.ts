@@ -3,6 +3,7 @@ import { loadEnv, type Connect, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { buildNeighborhood } from "./src/graph/build";
 import { NO_STORE } from "./src/graph/http";
+import { randomMaker, searchMakers } from "./src/graph/search";
 import { GraphBuildError, type SheetTables } from "./src/graph/types";
 import tables from "./fixtures/tables.json";
 
@@ -24,7 +25,8 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 function graphApi(env: Record<string, string>): Plugin {
   const handler: Connect.NextHandleFunction = async (req, res, next) => {
     const url = req.url ?? "";
-    if (!url.startsWith("/api/graph")) {
+    const search = url.startsWith("/api/search");
+    if (!url.startsWith("/api/graph") && !search) {
       next();
       return;
     }
@@ -39,6 +41,19 @@ function graphApi(env: Record<string, string>): Plugin {
     try {
       if (source === "error") {
         send(res, 500, { error: "GOOGLE_SERVICE_ACCOUNT_JSON is not set" });
+        return;
+      }
+      if (search) {
+        const params = new URLSearchParams(url.includes("?") ? url.slice(url.indexOf("?")) : "");
+        const live = source === "live" ? await import("./api/sheets") : null;
+        const sourceTables = live ? await live.loadTables() : fixture;
+        if (params.get("random") === "1") {
+          const maker = randomMaker(sourceTables);
+          if (!maker) send(res, 404, { error: "no maker with two verified connections" });
+          else send(res, 200, maker);
+          return;
+        }
+        send(res, 200, { makers: searchMakers(sourceTables, params.get("q") ?? "") });
         return;
       }
       if (source === "live") {
