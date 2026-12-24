@@ -46,6 +46,16 @@ export type GraphView = {
   zoomIn: () => void;
   zoomOut: () => void;
   fit: () => void;
+  positions: () => Record<string, { x: number; y: number }>;
+  setSidebarOpen: (open: boolean) => void;
+};
+
+export type MountOptions = {
+  positions?: Record<string, { x: number; y: number }>;
+  selected?: string | null;
+  sidebarOpen?: boolean;
+  onSelect?: (id: string) => void;
+  onClear?: () => void;
 };
 
 const drag = { id: null as string | null, x: 0, y: 0 };
@@ -149,7 +159,7 @@ function drawTooltip(
   context.fillText(text, center.x, top + height / 2);
 }
 
-export function mountGraph(container: HTMLElement, data: GraphResponse): GraphView {
+export function mountGraph(container: HTMLElement, data: GraphResponse, options: MountOptions = {}): GraphView {
   const graph = new Graph<NodeAttributes, EdgeAttributes>({ type: "directed", multi: true });
   for (const node of data.nodes) {
     graph.addNode(node.id, {
@@ -164,14 +174,24 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
     });
   }
   const others = graph.nodes().filter((id) => id !== data.focus);
+  const saved = options.positions ?? {};
   if (graph.hasNode(data.focus)) {
-    graph.setNodeAttribute(data.focus, "x", 0);
-    graph.setNodeAttribute(data.focus, "y", 0);
+    const focusPos = saved[data.focus];
+    graph.setNodeAttribute(data.focus, "x", focusPos?.x ?? 0);
+    graph.setNodeAttribute(data.focus, "y", focusPos?.y ?? 0);
   }
   others.forEach((id, index) => {
+    const kept = saved[id];
+    if (kept) {
+      graph.setNodeAttribute(id, "x", kept.x);
+      graph.setNodeAttribute(id, "y", kept.y);
+      return;
+    }
     const angle = (2 * Math.PI * index) / Math.max(others.length, 1) - Math.PI / 2;
-    graph.setNodeAttribute(id, "x", Math.cos(angle));
-    graph.setNodeAttribute(id, "y", Math.sin(angle));
+    const radius = graph.order <= 4 ? 0.55 : 1;
+    const anchor = options.selected && saved[options.selected] ? saved[options.selected] : { x: 0, y: 0 };
+    graph.setNodeAttribute(id, "x", anchor.x + Math.cos(angle) * radius);
+    graph.setNodeAttribute(id, "y", anchor.y + Math.sin(angle) * radius);
   });
   for (const edge of data.edges) {
     if (!graph.hasNode(edge.source) || !graph.hasNode(edge.target)) continue;
@@ -196,12 +216,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
     maxCameraRatio: 2.5,
     labelFont: "Geist Mono, ui-monospace, monospace",
     defaultDrawNodeHover: () => {},
-    nodeReducer: (_id, attr) => {
-      if (attr.kind === "work") {
-        return { ...attr, type: "circle", size: 6, color: attr.color, label: null, forceLabel: false };
-      }
-      return { ...attr, type: "circle", size: 1, color: BACKGROUND, label: null, forceLabel: false };
-    },
+    nodeReducer: (_id, attr) => ({ ...attr, hidden: true, type: "circle", size: 1, color: BACKGROUND, label: null, forceLabel: false }),
     edgeReducer: (_id, attr) => ({ ...attr, hidden: true, type: "line", size: 0, color: EDGE }),
   });
 
@@ -210,8 +225,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
   const boxes: Box[] = [];
   const box = metrics(1);
   let hovered: string | null = null;
-  let selected: string | null = data.focus;
+  let selected: string | null = options.selected === undefined ? data.focus : options.selected;
+  let sidebarOpen = options.sidebarOpen ?? false;
   let press: { id: string; x: number; y: number } | null = null;
+  let backgroundPress: { x: number; y: number } | null = null;
 
   const extentOf = (): Extent => {
     let minX = Infinity;
@@ -243,17 +260,46 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
   };
 
   const fit = () => {
-    renderer.setSetting("stagePadding", Math.max(labelPadding(), 96));
-    if (graph.order <= 4) {
+    renderer.setSetting("stagePadding", Math.max(labelPadding(), sidebarOpen ? 120 : 108));
+    if (graph.order <= 6) {
       const extent = extentOf();
-      const span = Math.max(extent.x[1] - extent.x[0], extent.y[1] - extent.y[0], 0.001);
-      const half = (span * 2.4) / 2;
+      const span = Math.max(extent.x[1] - extent.x[0], extent.y[1] - extent.y[0], 0.8);
+      const half = Math.max(span * 1.8, 1.6);
       const cx = (extent.x[0] + extent.x[1]) / 2;
       const cy = (extent.y[0] + extent.y[1]) / 2;
       renderer.setCustomBBox({ x: [cx - half, cx + half], y: [cy - half, cy + half] });
     }
-    renderer.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    renderer.getCamera().setState({ x: sidebarOpen ? 0.38 : 0.5, y: 0.46, ratio: 1, angle: 0 });
     renderer.refresh();
+  };
+
+  const placeWorks = () => {
+    if (!context) return;
+    const works = graph.nodes().filter((id) => graph.getNodeAttribute(id, "kind") === "work");
+    const grouped = new Map<string, string[]>();
+    for (const id of works) {
+      const anchorId = graph.neighbors(id).find((neighbor) => graph.getNodeAttribute(neighbor, "kind") !== "work");
+      if (!anchorId) continue;
+      const list = grouped.get(anchorId) ?? [];
+      list.push(id);
+      grouped.set(anchorId, list);
+    }
+    for (const [anchorId, ids] of grouped) {
+      const anchor = graph.getNodeAttributes(anchorId);
+      const center = renderer.graphToViewport({ x: anchor.x, y: anchor.y });
+      const half = boxWidth(context, anchor.label, 1) / 2;
+      ids.forEach((id, index) => {
+        const side = index % 2 === 0 ? 1 : -1;
+        const lift = Math.floor(index / 2) * 16;
+        const point = renderer.viewportToGraph({
+          x: center.x + side * (half + 18),
+          y: center.y - 22 - lift,
+        });
+        graph.setNodeAttribute(id, "x", point.x);
+        graph.setNodeAttribute(id, "y", point.y);
+        graph.setNodeAttribute(id, "fixed", true);
+      });
+    }
   };
 
   const separate = () => {
@@ -304,6 +350,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
     fit();
     separate();
     fit();
+    placeWorks();
+    renderer.refresh();
   };
 
   const draw = () => {
@@ -330,6 +378,13 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
       return { attr, center, shape };
     };
 
+    const related = new Set<string>();
+    if (selected && graph.hasNode(selected)) {
+      related.add(selected);
+      for (const neighbor of graph.neighbors(selected)) related.add(neighbor);
+    }
+    const dimmed = (id: string) => Boolean(selected && related.size > 0 && !related.has(id));
+
     context.strokeStyle = EDGE;
     context.lineWidth = 1;
     graph.forEachEdge((_edge, _attr, source, target) => {
@@ -338,21 +393,34 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
       const start = boundary(from.center, to.center, from.shape);
       const end = boundary(to.center, from.center, to.shape);
       if (!start || !end) return;
+      context.globalAlpha = selected && source !== selected && target !== selected ? 0.28 : 1;
       context.beginPath();
       context.moveTo(start.x, start.y);
       context.lineTo(end.x, end.y);
       context.stroke();
+      context.globalAlpha = 1;
     });
 
     const ids = graph.nodes().filter((id) => id !== data.focus);
     if (graph.hasNode(data.focus)) ids.push(data.focus);
     for (const id of ids) {
       const attr = graph.getNodeAttributes(id);
-      if (attr.kind === "work") continue;
+      if (attr.kind === "work") {
+        const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+        context.globalAlpha = dimmed(id) ? 0.38 : 1;
+        context.fillStyle = categoryColor(attr.category);
+        context.beginPath();
+        context.arc(center.x, center.y, id === selected ? 7 : 5, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 1;
+        continue;
+      }
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       const widthPx = boxWidth(context, attr.label, 1);
-      const isSelected = id === data.focus || id === selected;
-      drawLabel(context, center, widthPx, attr.label, attr.category, isSelected, id === hovered);
+      const isSelected = id === selected || id === data.focus;
+      context.globalAlpha = dimmed(id) ? 0.38 : 1;
+      drawLabel(context, center, widthPx, attr.label, attr.category, isSelected, id === hovered && !isSelected);
+      context.globalAlpha = 1;
       boxes.push({
         id,
         left: center.x - widthPx / 2,
@@ -364,8 +432,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
 
     if (hovered && graph.hasNode(hovered) && !drag.id) {
       const attr = graph.getNodeAttributes(hovered);
-      if (attr.kind !== "work") {
-        const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+      const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+      if (attr.kind === "work") {
+        const node = data.nodes.find((item) => item.id === hovered);
+        const text = node?.year ? `${attr.label} · ${node.year}` : attr.label;
+        drawTooltip(context, center, 16, text);
+      } else {
         drawTooltip(context, center, box.boxH, categoryLabel(attr.category, attr.kind));
       }
     }
@@ -462,7 +534,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
     const original = event.original;
     if ("button" in original && original.button !== 0) return;
     const id = hit(event.x, event.y);
-    if (!id) return;
+    if (!id) {
+      backgroundPress = { x: event.x, y: event.y };
+      return;
+    }
     event.preventSigmaDefault();
     event.original.preventDefault();
     press = { id, x: event.x, y: event.y };
@@ -491,21 +566,32 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
     }
   });
 
-  mouse.on("mouseup", () => {
+  mouse.on("mouseup", (event) => {
     if (drag.id) {
       endDrag();
       press = null;
+      backgroundPress = null;
       return;
     }
     if (press) {
       selected = press.id;
+      const id = press.id;
       press = null;
       renderer.refresh();
+      options.onSelect?.(id);
+      return;
     }
+    if (backgroundPress && Math.hypot(event.x - backgroundPress.x, event.y - backgroundPress.y) < 4) {
+      selected = null;
+      renderer.refresh();
+      options.onClear?.();
+    }
+    backgroundPress = null;
   });
 
+  const fresh = !options.positions;
   layout.start();
-  later(RUN_MS, () => {
+  later(fresh ? RUN_MS : SETTLE_MS, () => {
     if (drag.id) return;
     layout.stop();
     settleView();
@@ -522,6 +608,17 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): GraphVi
     zoomIn: () => camera.animatedZoom({ duration: 200 }),
     zoomOut: () => camera.animatedUnzoom({ duration: 200 }),
     fit: settleView,
+    positions: () => {
+      const next: Record<string, { x: number; y: number }> = {};
+      graph.forEachNode((id, attr) => {
+        next[id] = { x: attr.x, y: attr.y };
+      });
+      return next;
+    },
+    setSidebarOpen: (open: boolean) => {
+      sidebarOpen = open;
+      fit();
+    },
     destroy: () => {
       stopped = true;
       for (const id of timers) window.clearTimeout(id);

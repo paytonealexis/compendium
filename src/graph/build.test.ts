@@ -192,6 +192,17 @@ describe("fixture", () => {
     expect(graph.edges.filter((edge) => edge.type === "admiration")).toHaveLength(16);
     expect(graph.nodes.filter((node) => node.kind === "maker").every((node) => node.category === "ART")).toBe(true);
     expect(graph.nodes.find((node) => node.id === "Q108301335")?.totalDegree).toBe(16);
+    expect(graph.nodes.find((node) => node.id === "Q108301335")).toMatchObject({
+      subtitle: "photographer",
+      summary: "Priya Kambli makes photographs about family, memory, and the objects people keep.",
+    });
+    expect(graph.nodes.find((node) => node.id === "W-000101")?.year).toBe("2019");
+    expect(graph.edges.find((edge) => edge.id === "E0609")).toMatchObject({
+      type: "admiration",
+      qualifier: "cited",
+      source_url: "https://www.strangefirecollective.com/qa-priya-kambli",
+    });
+    expect(graph.edges.find((edge) => edge.id === "E0609")?.evidence_quote).toContain("Carolle Benitah");
     expect(
       graph.edges
         .filter((edge) => edge.type === "admiration")

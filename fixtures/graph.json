@@ -6,7 +6,9 @@
       "kind": "maker",
       "label": "Priya Kambli",
       "category": "ART",
-      "totalDegree": 16
+      "totalDegree": 16,
+      "subtitle": "photographer",
+      "summary": "Priya Kambli makes photographs about family, memory, and the objects people keep."
     },
     {
       "id": "Q28421974",
@@ -41,7 +43,8 @@
       "kind": "work",
       "label": "color falls down",
       "category": "ART",
-      "totalDegree": 0
+      "totalDegree": 0,
+      "year": "2019"
     },
     {
       "id": "Q159566",
@@ -104,7 +107,8 @@
       "kind": "work",
       "label": "night reel",
       "category": "FIL",
-      "totalDegree": 0
+      "totalDegree": 0,
+      "year": "2021"
     },
     {
       "id": "Q42313483",

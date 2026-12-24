@@ -40,20 +40,41 @@ function kindOf(value: string): NodeKind | null {
   return KINDS.has(kind as NodeKind) ? (kind as NodeKind) : null;
 }
 
+function firstCell(row: SheetRow, names: string[]): string {
+  for (const name of names) {
+    const value = cell(row[name]);
+    if (value) return value;
+  }
+  return "";
+}
+
 function indexEntities(tables: SheetTables): Map<string, GraphNode> {
   const nodes = new Map<string, GraphNode>();
-  const add = (kind: NodeKind, id: string, label: string, category: string) => {
+  const add = (kind: NodeKind, id: string, label: string, category: string, extra: Partial<GraphNode> = {}) => {
     if (!id || !label) return;
-    nodes.set(`${kind}:${id}`, { id, kind, label, category, totalDegree: 0 });
+    const node: GraphNode = { id, kind, label, category, totalDegree: 0 };
+    if (extra.subtitle) node.subtitle = extra.subtitle;
+    if (extra.summary) node.summary = extra.summary;
+    if (extra.year) node.year = extra.year;
+    nodes.set(`${kind}:${id}`, node);
   };
   for (const row of tables.makers) {
-    add("maker", cell(row.maker_id), cell(row.name), cell(row.categories));
+    add("maker", cell(row.maker_id), cell(row.name), cell(row.categories), {
+      subtitle: firstCell(row, ["subtitle", "role"]),
+      summary: firstCell(row, ["summary", "bio", "biography", "description"]),
+    });
   }
   for (const row of tables.works) {
-    add("work", cell(row.work_id), cell(row.title), cell(row.category));
+    add("work", cell(row.work_id), cell(row.title), cell(row.category), {
+      year: firstCell(row, ["year"]),
+      summary: firstCell(row, ["summary", "description"]),
+    });
   }
   for (const row of tables.orgs) {
-    add("org", cell(row.org_id), cell(row.name), cell(row.category));
+    add("org", cell(row.org_id), cell(row.name), cell(row.category), {
+      subtitle: firstCell(row, ["subtitle", "kind"]),
+      summary: firstCell(row, ["summary", "bio", "description"]),
+    });
   }
   return nodes;
 }

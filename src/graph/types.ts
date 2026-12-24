@@ -9,6 +9,9 @@ export interface GraphNode {
   category: string;
   /** Verified edges touching this node in the full edges table, not just this neighborhood. */
   totalDegree: number;
+  subtitle?: string;
+  summary?: string;
+  year?: string;
 }
 
 export interface GraphEdge {
