@@ -1,0 +1,276 @@
+import { CATEGORY_FAMILIES, CATEGORY_STYLE } from "../graph/categories";
+import {
+  CONNECTION_TYPES,
+  INFLUENCE_STOPS,
+  type FilterState,
+  type InfluenceStop,
+} from "../graph/filter";
+import type { GraphView } from "./mount";
+
+interface MakerHit {
+  id: string;
+  name: string;
+}
+
+export function mountChrome(
+  parent: HTMLElement,
+  state: FilterState,
+  onFilter: () => void,
+  view: () => GraphView | null,
+): void {
+  const logo = document.createElement("button");
+  logo.type = "button";
+  logo.className = "logo";
+  logo.setAttribute("aria-label", "reset to the default maker");
+  logo.addEventListener("click", () => {
+    location.assign("/");
+  });
+
+  const top = document.createElement("div");
+  top.className = "topbar";
+
+  const searchWrap = document.createElement("div");
+  searchWrap.className = "search";
+  const searchIcon = document.createElement("span");
+  searchIcon.className = "icon-square";
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = "search creators";
+  input.setAttribute("aria-label", "search creators");
+  input.autocomplete = "off";
+  const menu = document.createElement("ul");
+  menu.className = "search-menu";
+  menu.hidden = true;
+  searchWrap.append(searchIcon, input, menu);
+
+  let searchTimer = 0;
+  const closeMenu = () => {
+    menu.hidden = true;
+    menu.replaceChildren();
+  };
+  const openMaker = (id: string) => {
+    location.assign(`/?focus=${encodeURIComponent(id)}`);
+  };
+  input.addEventListener("input", () => {
+    window.clearTimeout(searchTimer);
+    const query = input.value.trim();
+    if (!query) {
+      closeMenu();
+      return;
+    }
+    searchTimer = window.setTimeout(() => {
+      fetch(`/api/search?q=${encodeURIComponent(query)}`)
+        .then((response) => response.json())
+        .then((body: { makers?: MakerHit[] }) => {
+          menu.replaceChildren();
+          for (const maker of body.makers ?? []) {
+            const item = document.createElement("li");
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = maker.name;
+            button.addEventListener("click", () => openMaker(maker.id));
+            item.append(button);
+            menu.append(item);
+          }
+          menu.hidden = menu.childElementCount === 0;
+        })
+        .catch(() => closeMenu());
+    }, 120);
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeMenu();
+    if (event.key === "Enter") {
+      const first = menu.querySelector("button");
+      if (first) first.click();
+    }
+  });
+
+  const random = document.createElement("button");
+  random.type = "button";
+  random.className = "random";
+  const randomIcon = document.createElement("span");
+  randomIcon.className = "icon-square light";
+  random.append(randomIcon, document.createTextNode("random"));
+  random.addEventListener("click", () => {
+    fetch("/api/search?random=1")
+      .then((response) => response.json())
+      .then((body: { id?: string }) => {
+        if (body.id) openMaker(body.id);
+      })
+      .catch(() => {});
+  });
+
+  const divider = document.createElement("span");
+  divider.className = "divider";
+
+  const filterLabel = document.createElement("span");
+  filterLabel.className = "filter-label";
+  filterLabel.textContent = "FILTER";
+
+  const pills = document.createElement("div");
+  pills.className = "pills";
+  for (const family of CATEGORY_FAMILIES) {
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "pill";
+    pill.dataset.category = family;
+    pill.textContent = family;
+    pill.style.setProperty("--pill", CATEGORY_STYLE[family].primary);
+    const paint = () => {
+      const on = !state.hiddenCategories.includes(family);
+      pill.classList.toggle("is-off", !on);
+      pill.setAttribute("aria-pressed", on ? "true" : "false");
+    };
+    paint();
+    pill.addEventListener("click", () => {
+      if (state.hiddenCategories.includes(family)) {
+        state.hiddenCategories = state.hiddenCategories.filter((item) => item !== family);
+      } else {
+        state.hiddenCategories = [...state.hiddenCategories, family];
+      }
+      paint();
+      onFilter();
+    });
+    pills.append(pill);
+  }
+
+  top.append(searchWrap, random, divider, filterLabel, pills);
+
+  const help = document.createElement("button");
+  help.type = "button";
+  help.className = "help";
+  help.textContent = "?";
+  help.setAttribute("aria-label", "help");
+  const popover = document.createElement("div");
+  popover.className = "help-pop";
+  popover.hidden = true;
+  popover.textContent =
+    "search for a maker, or open a random one. filter by category, influence, and connection type. drag a node to move it.";
+  help.addEventListener("click", () => {
+    popover.hidden = !popover.hidden;
+  });
+
+  const bottomLeft = document.createElement("div");
+  bottomLeft.className = "bottom-left";
+
+  const influence = document.createElement("div");
+  influence.className = "panel influence";
+  const influenceHead = document.createElement("div");
+  influenceHead.className = "panel-head";
+  influenceHead.textContent = "INFLUENCE ↑";
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = String(INFLUENCE_STOPS.length - 1);
+  slider.step = "1";
+  slider.value = String(INFLUENCE_STOPS.indexOf(state.influence));
+  slider.setAttribute("aria-label", "influence");
+  const ticks = document.createElement("div");
+  ticks.className = "ticks";
+  const tickButtons = INFLUENCE_STOPS.map((stop) => {
+    const tick = document.createElement("button");
+    tick.type = "button";
+    tick.textContent = stop;
+    tick.dataset.stop = stop;
+    ticks.append(tick);
+    return tick;
+  });
+  const paintStops = () => {
+    for (const tick of tickButtons) tick.classList.toggle("is-on", tick.dataset.stop === state.influence);
+  };
+  const setStop = (stop: InfluenceStop) => {
+    state.influence = stop;
+    slider.value = String(INFLUENCE_STOPS.indexOf(stop));
+    paintStops();
+    onFilter();
+  };
+  paintStops();
+  slider.addEventListener("input", () => setStop(INFLUENCE_STOPS[Number(slider.value)] ?? "all"));
+  for (const tick of tickButtons) {
+    tick.addEventListener("click", () => setStop((tick.dataset.stop as InfluenceStop) ?? "all"));
+  }
+  influence.append(influenceHead, slider, ticks);
+
+  const lower = document.createElement("div");
+  lower.className = "panel lower";
+  const works = document.createElement("button");
+  works.type = "button";
+  works.className = "works";
+  const worksLabel = document.createElement("span");
+  const split = document.createElement("span");
+  split.className = "split";
+  const paintWorks = () => {
+    worksLabel.textContent = state.includeWorks ? "works shown" : "creators only";
+    works.setAttribute("aria-pressed", state.includeWorks ? "true" : "false");
+    split.classList.toggle("is-on", state.includeWorks);
+  };
+  paintWorks();
+  works.append(worksLabel, split);
+  works.addEventListener("click", () => {
+    state.includeWorks = !state.includeWorks;
+    paintWorks();
+    onFilter();
+  });
+
+  const types = document.createElement("div");
+  types.className = "types";
+  const typesButton = document.createElement("button");
+  typesButton.type = "button";
+  typesButton.className = "types-button";
+  const typesMenu = document.createElement("div");
+  typesMenu.className = "types-menu";
+  typesMenu.hidden = true;
+  const paintTypes = () => {
+    const on = CONNECTION_TYPES.length - state.hiddenConnections.length;
+    typesButton.textContent = `connection types ${on}/${CONNECTION_TYPES.length} ▾`;
+  };
+  paintTypes();
+  for (const type of CONNECTION_TYPES) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.textContent = type;
+    const paint = () => {
+      const shown = !state.hiddenConnections.includes(type);
+      option.classList.toggle("is-off", !shown);
+      option.setAttribute("aria-pressed", shown ? "true" : "false");
+    };
+    paint();
+    option.addEventListener("click", () => {
+      if (state.hiddenConnections.includes(type)) {
+        state.hiddenConnections = state.hiddenConnections.filter((item) => item !== type);
+      } else {
+        state.hiddenConnections = [...state.hiddenConnections, type];
+      }
+      paint();
+      paintTypes();
+      onFilter();
+    });
+    typesMenu.append(option);
+  }
+  typesButton.addEventListener("click", () => {
+    typesMenu.hidden = !typesMenu.hidden;
+  });
+  types.append(typesButton, typesMenu);
+  lower.append(works, types);
+  bottomLeft.append(influence, lower);
+
+  const zoom = document.createElement("div");
+  zoom.className = "zoom";
+  const zoomButton = (label: string, action: () => void) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    zoom.append(button);
+  };
+  zoomButton("+", () => view()?.zoomIn());
+  zoomButton("−", () => view()?.zoomOut());
+  const fit = document.createElement("button");
+  fit.type = "button";
+  fit.className = "fit";
+  fit.setAttribute("aria-label", "fit to screen");
+  fit.addEventListener("click", () => view()?.fit());
+  zoom.append(fit);
+
+  parent.append(logo, top, help, popover, bottomLeft, zoom);
+}

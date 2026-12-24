@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { applyFilters } from "./filter";
+import type { GraphResponse } from "./types";
+
+const graph: GraphResponse = {
+  focus: "Q1",
+  nodes: [
+    { id: "Q1", kind: "maker", label: "Priya", category: "ART", totalDegree: 16 },
+    { id: "Q2", kind: "maker", label: "Once", category: "ART", totalDegree: 1 },
+    { id: "Q3", kind: "maker", label: "Twice", category: "LIT", totalDegree: 2 },
+    { id: "Q4", kind: "maker", label: "Five", category: "ART", totalDegree: 5 },
+    { id: "Q5", kind: "maker", label: "Seven", category: "PHO", totalDegree: 7 },
+    { id: "W1", kind: "work", label: "Poster", category: "FIL", totalDegree: 0 },
+  ],
+  edges: [
+    edge("E1", "Q2", "Q1", "admiration"),
+    edge("E2", "Q3", "Q1", "influence"),
+    edge("E3", "Q4", "Q1", "admiration"),
+    edge("E4", "Q5", "Q1", "influence"),
+    edge("C:W1:Q1", "W1", "Q1", "catalog"),
+  ],
+};
+
+function edge(id: string, source: string, target: string, type: string) {
+  return {
+    id,
+    source,
+    target,
+    type,
+    qualifier: "",
+    evidence_quote: "",
+    source_url: "",
+    source_title: "",
+    confidence: "",
+  };
+}
+
+const base = { influence: "all" as const, includeWorks: false, hiddenCategories: [], hiddenConnections: [] };
+
+describe("applyFilters", () => {
+  it("keeps the focus and hides creators under the influence stop", () => {
+    const all = applyFilters(graph, base);
+    expect(all.nodes.map((node) => node.id)).toEqual(["Q1", "Q2", "Q3", "Q4", "Q5"]);
+    const twice = applyFilters(graph, { ...base, influence: "x2" });
+    expect(twice.nodes.map((node) => node.id)).toEqual(["Q1", "Q3", "Q4", "Q5"]);
+    const five = applyFilters(graph, { ...base, influence: "x5" });
+    expect(five.nodes.map((node) => node.id)).toEqual(["Q1", "Q4", "Q5"]);
+    const seven = applyFilters(graph, { ...base, influence: "x7" });
+    expect(seven.nodes.map((node) => node.id)).toEqual(["Q1", "Q5"]);
+  });
+
+  it("hides a category family and a connection type", () => {
+    const noArt = applyFilters(graph, { ...base, hiddenCategories: ["art"] });
+    expect(noArt.nodes.map((node) => node.id)).toEqual(["Q1", "Q3"]);
+    const noInfluence = applyFilters(graph, { ...base, hiddenConnections: ["influence"] });
+    expect(noInfluence.edges.map((item) => item.id)).toEqual(["E1", "E3"]);
+  });
+
+  it("shows a work only when included and its maker is still visible", () => {
+    const shown = applyFilters(graph, { ...base, includeWorks: true });
+    expect(shown.nodes.map((node) => node.id)).toContain("W1");
+    const hiddenCategory = applyFilters(graph, { ...base, includeWorks: true, hiddenCategories: ["film"] });
+    expect(hiddenCategory.nodes.map((node) => node.id)).not.toContain("W1");
+  });
+});
