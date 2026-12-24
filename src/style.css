@@ -77,6 +77,147 @@ body {
   margin: 0;
 }
 
+.filters {
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(280px, calc(100% - 32px));
+  padding: 10px 12px;
+  border: 1px solid #1a1a1a;
+  background: #f4f3ee;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filters input[type="range"] {
+  flex: 1;
+  height: 12px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.filters input[type="range"]::-webkit-slider-runnable-track {
+  height: 1px;
+  background: #1a1a1a;
+}
+
+.filters input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -4px;
+  border: 1px solid #1a1a1a;
+  border-radius: 0;
+  background: #f4f3ee;
+}
+
+.filters input[type="range"]::-moz-range-track {
+  height: 1px;
+  background: #1a1a1a;
+}
+
+.filters input[type="range"]::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #1a1a1a;
+  border-radius: 0;
+  background: #f4f3ee;
+}
+
+.influence {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.influence input[type="range"] {
+  width: 100%;
+}
+
+.stops {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.stops button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #9a9a9a;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.stops .is-on {
+  color: #1a1a1a;
+}
+
+.filter-toggle,
+.category-toggle {
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid #1a1a1a;
+  background: #f4f3ee;
+  color: #1a1a1a;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.filter-toggle {
+  align-self: flex-start;
+}
+
+.categories {
+  flex-wrap: wrap;
+}
+
+.category-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px;
+}
+
+.category-toggle.is-off {
+  color: #9a9a9a;
+}
+
+.category-toggle.is-off .swatch {
+  background: transparent !important;
+}
+
+.swatch {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border: 1px solid transparent;
+}
+
+.category-toggle.is-off .swatch {
+  border-color: #1a1a1a;
+}
+
+.filter-count {
+  margin: 0;
+  color: #6a6a6a;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

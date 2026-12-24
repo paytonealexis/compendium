@@ -31,7 +31,10 @@ describe("buildNeighborhood", () => {
       row({ maker_id: "", name: "dropped: out of scope", categories: "ART", "Check Status": "" }),
       row({ maker_id: "M-000001", name: "Bea", categories: "MUS", "Check Status": "unchecked" }),
     ],
-    works: [row({ work_id: "Q9", title: "Lamp", category: "FIL", "Check Status": "unchecked" })],
+    works: [
+      row({ work_id: "Q9", title: "Lamp", category: "FIL", maker_ids: "Q1", "Check Status": "unchecked" }),
+      row({ work_id: "Q10", title: "Poster", category: "ART", maker_ids: "Q1", "Check Status": "unchecked" }),
+    ],
     orgs: [row({ org_id: "Q8", name: "Band", category: "MUS", "Check Status": "unchecked" })],
     edges: [
       row({
@@ -138,14 +141,17 @@ describe("buildNeighborhood", () => {
   it("keeps unchecked entities and drops anything that is not a verified id join", () => {
     const graph = buildNeighborhood(sample, "Q1");
     expect(graph.focus).toBe("Q1");
-    expect(graph.nodes.map((node) => node.id).sort()).toEqual(["Q1", "Q2", "Q9"]);
-    expect(graph.edges.map((edge) => edge.id)).toEqual(["E1", "E2"]);
+    expect(graph.nodes.map((node) => node.id).sort()).toEqual(["Q1", "Q10", "Q2", "Q9"]);
+    expect(graph.edges.map((edge) => edge.id)).toEqual(["C:Q10:Q1", "E1", "E2"]);
+    expect(graph.nodes.find((node) => node.id === "Q1")?.totalDegree).toBe(2);
+    expect(graph.nodes.find((node) => node.id === "Q2")?.totalDegree).toBe(2);
+    expect(graph.nodes.find((node) => node.id === "Q10")?.totalDegree).toBe(0);
     expect(graph.nodes.find((node) => node.id === "Q2")).toMatchObject({
       kind: "maker",
       label: "Ada",
       category: "ART; FIL",
     });
-    expect(graph.edges[0]).toMatchObject({
+    expect(graph.edges.find((edge) => edge.id === "E1")).toMatchObject({
       evidence_quote: "from ada",
       source_url: "https://example.test/ada",
       source_title: "Ada interview",
@@ -157,8 +163,8 @@ describe("buildNeighborhood", () => {
     const graph = buildNeighborhood(sample, "Q1");
     expect(graph.edges.map((edge) => edge.id)).not.toContain("E3");
     const aroundQ2 = buildNeighborhood(sample, "Q2");
-    expect(aroundQ2.edges.map((edge) => edge.id)).toEqual(["E1", "E3"]);
-    expect(aroundQ2.nodes.map((node) => node.kind).sort()).toEqual(["maker", "maker", "org"]);
+    expect(aroundQ2.edges.map((edge) => edge.id)).toEqual(["C:Q10:Q1", "E1", "E2", "E3"]);
+    expect(aroundQ2.nodes.map((node) => node.kind).sort()).toEqual(["maker", "maker", "org", "work", "work"]);
   });
 
   it("returns the focus alone when it has no verified neighbors", () => {
@@ -182,11 +188,22 @@ describe("fixture", () => {
     expect(buildNeighborhood(fixture, "  ").focus).toBe(DEFAULT_FOCUS_ID);
     const graph = buildNeighborhood(fixture, null);
     expect(graph.focus).toBe("Q108301335");
-    expect(graph.nodes).toHaveLength(17);
-    expect(graph.edges).toHaveLength(16);
-    expect(graph.nodes.every((node) => node.kind === "maker" && node.category === "ART")).toBe(true);
-    expect(graph.edges.every((edge) => edge.target === "Q108301335" && edge.type === "admiration")).toBe(true);
-    expect(graph.edges.map((edge) => edge.id)).toEqual([
+    expect(graph.nodes.filter((node) => node.kind === "maker")).toHaveLength(17);
+    expect(graph.edges.filter((edge) => edge.type === "admiration")).toHaveLength(16);
+    expect(graph.nodes.filter((node) => node.kind === "maker").every((node) => node.category === "ART")).toBe(true);
+    expect(graph.nodes.find((node) => node.id === "Q108301335")?.totalDegree).toBe(16);
+    expect(
+      graph.edges
+        .filter((edge) => edge.type === "admiration")
+        .every((edge) => edge.target === "Q108301335"),
+    ).toBe(true);
+    expect(graph.nodes.find((node) => node.id === "Q159566")?.totalDegree).toBe(7);
+    expect(graph.nodes.find((node) => node.id === "Q139028481")?.totalDegree).toBe(2);
+    expect(graph.nodes.filter((node) => node.kind === "work").map((node) => node.id).sort()).toEqual([
+      "W-000101",
+      "W-000102",
+    ]);
+    expect(graph.edges.filter((edge) => edge.type === "admiration").map((edge) => edge.id)).toEqual([
       "E0609",
       "E0610",
       "E0611",
@@ -238,7 +255,8 @@ describe("category colors", () => {
     expect(categoryColor("LIT")).toBe("#F4A261");
     expect(categoryColor("MUS")).toBe("#3A86FF");
     expect(categoryColor("ART; FIL")).toBe("#E63946");
-    expect(categoryColor("ARC")).toBe(NEUTRAL_CATEGORY);
+    expect(categoryColor("ARC")).toBe("#8D6E63");
+    expect(categoryColor("ZZZ")).toBe(NEUTRAL_CATEGORY);
     expect(categoryColor("")).toBe(NEUTRAL_CATEGORY);
   });
 });

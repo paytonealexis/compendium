@@ -215,8 +215,59 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
       const cy = (extent.y[0] + extent.y[1]) / 2;
       renderer.setCustomBBox({ x: [cx - half, cx + half], y: [cy - half, cy + half] });
     }
-    renderer.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    // Leave the bottom-left clear for the filter bar.
+    renderer.getCamera().setState({ x: 0.5, y: 0.58, ratio: 1, angle: 0 });
     renderer.refresh();
+  };
+
+  const separate = () => {
+    if (!context) return;
+    for (let step = 0; step < 28; step++) {
+      let moved = false;
+      const items = graph.nodes().map((id) => {
+        const attr = graph.getNodeAttributes(id);
+        const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+        const width = attr.kind === "work" ? 18 : boxWidth(context, attr.label, 1);
+        const height = attr.kind === "work" ? 18 : box.boxH;
+        return { id, center, width, height };
+      });
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i];
+          const b = items[j];
+          const dx = b.center.x - a.center.x;
+          const dy = b.center.y - a.center.y;
+          const overlapX = (a.width + b.width) / 2 + 8 - Math.abs(dx);
+          const overlapY = (a.height + b.height) / 2 + 6 - Math.abs(dy);
+          if (overlapX <= 0 || overlapY <= 0) continue;
+          moved = true;
+          const alongX = overlapX < overlapY;
+          const shift = (alongX ? overlapX : overlapY) / 2;
+          const dir = alongX ? (dx === 0 ? 1 : Math.sign(dx)) : dy === 0 ? 1 : Math.sign(dy);
+          const aView = alongX
+            ? { x: a.center.x - dir * shift, y: a.center.y }
+            : { x: a.center.x, y: a.center.y - dir * shift };
+          const bView = alongX
+            ? { x: b.center.x + dir * shift, y: b.center.y }
+            : { x: b.center.x, y: b.center.y + dir * shift };
+          const aGraph = renderer.viewportToGraph(aView);
+          const bGraph = renderer.viewportToGraph(bView);
+          graph.setNodeAttribute(a.id, "x", aGraph.x);
+          graph.setNodeAttribute(a.id, "y", aGraph.y);
+          graph.setNodeAttribute(b.id, "x", bGraph.x);
+          graph.setNodeAttribute(b.id, "y", bGraph.y);
+          a.center = aView;
+          b.center = bView;
+        }
+      }
+      if (!moved) break;
+    }
+  };
+
+  const settleView = () => {
+    fit();
+    separate();
+    fit();
   };
 
   const draw = () => {
@@ -389,12 +440,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse): () => v
   later(RUN_MS, () => {
     if (drag.id) return;
     layout.stop();
-    fit();
+    settleView();
   });
 
   const refit = () => {
     if (drag.id || layout.isRunning()) return;
-    fit();
+    settleView();
   };
   document.fonts.ready.then(refit).catch(() => {});
   document.fonts.addEventListener("loadingdone", refit);

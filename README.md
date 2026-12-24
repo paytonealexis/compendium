@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open the URL Vite prints. Local dev serves `fixtures/tables.json` and does not need Google credentials. `fixtures/graph.json` is the default `/api/graph` payload (Priya plus her 16 verified neighbors).
+Open the URL Vite prints. Local dev serves `fixtures/tables.json` and does not need Google credentials. `fixtures/graph.json` is the default `/api/graph` payload (Priya plus her 16 verified neighbors, with each node's full verified `totalDegree` and a few catalogued works the page hides until `include works`).
 
 ```bash
 npm test
@@ -67,7 +67,7 @@ Vercel serves `api/graph.ts` as a serverless function. The page calls `GET /api/
    - Compendium Database `1wpHe7lKXh7AlVlk_Q7rSL8EnOYhWJpb9o4xQRl6YbgU` (tabs Makers, Works, Orgs)
    - Connections `1ZyZXxxANwRb8nVjxGoQdEJkDzyrZXRZXEa7gVQLcPyY` (tab `edges`)
 
-The function uses the readonly scope `https://www.googleapis.com/auth/spreadsheets.readonly` and does not write to the sheets. It joins `source_id` / `target_id` to `maker_id` / `work_id` / `org_id` using `source_kind` / `target_kind`, keeps edges whose `status` is `verified`, and skips blank ids, tombstone rows, and ids that are not on the entity tabs. Entity `Check Status` is not a filter.
+The function uses the readonly scope `https://www.googleapis.com/auth/spreadsheets.readonly` and does not write to the sheets. It joins `source_id` / `target_id` to `maker_id` / `work_id` / `org_id` using `source_kind` / `target_kind`, keeps edges whose `status` is `verified`, and skips blank ids, tombstone rows, and ids that are not on the entity tabs. Entity `Check Status` is not a filter. Each returned node includes `totalDegree`, the count of verified edges touching that node in the full edges table. The payload also includes a capped set of works tied to visible makers, either by a verified edge or by `maker_ids` on the Works tab, linked with a catalog edge when no verified edge already joins them. The page opens on creators only and can show those works from the filter bar.
 
 ## Stack
 

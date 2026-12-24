@@ -107,6 +107,48 @@
       "name": "Emily De Margheriti",
       "categories": "FIL",
       "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q900001",
+      "name": "Outside 1",
+      "categories": "LIT",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q900002",
+      "name": "Outside 2",
+      "categories": "LIT",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q900003",
+      "name": "Outside 3",
+      "categories": "LIT",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q900004",
+      "name": "Outside 4",
+      "categories": "LIT",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q900005",
+      "name": "Outside 5",
+      "categories": "LIT",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q900006",
+      "name": "Outside 6",
+      "categories": "LIT",
+      "Check Status": "unchecked"
+    },
+    {
+      "maker_id": "Q900007",
+      "name": "Outside 7",
+      "categories": "LIT",
+      "Check Status": "unchecked"
     }
   ],
   "works": [
@@ -114,6 +156,23 @@
       "work_id": "Q631103",
       "title": "Mean Girls",
       "category": "FIL",
+      "Check Status": "unchecked",
+      "maker_ids": "M-000250"
+    },
+    {
+      "work_id": "W-000101",
+      "title": "color falls down",
+      "maker_ids": "Q108301335",
+      "category": "ART",
+      "year": "2019",
+      "Check Status": "unchecked"
+    },
+    {
+      "work_id": "W-000102",
+      "title": "night reel",
+      "maker_ids": "Q108301335",
+      "category": "FIL",
+      "year": "2021",
       "Check Status": "unchecked"
     }
   ],
@@ -383,6 +442,118 @@
       "evidence_quote": "Artists like Phoenix, Bloc Party, Two Door Cinema Club and Arctic Monkeys have all been pivotal in our sound.",
       "source_url": "https://www.russh.com/stumps-all-our-friends/",
       "source_title": "Stumps All Our Friends",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0711",
+      "source_id": "Q159566",
+      "source_name": "",
+      "source_kind": "maker",
+      "target_id": "Q900001",
+      "target_name": "",
+      "target_kind": "maker",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "fixture degree",
+      "source_url": "https://example.test/degree",
+      "source_title": "Degree fixture",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0712",
+      "source_id": "Q159566",
+      "source_name": "",
+      "source_kind": "maker",
+      "target_id": "Q900002",
+      "target_name": "",
+      "target_kind": "maker",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "fixture degree",
+      "source_url": "https://example.test/degree",
+      "source_title": "Degree fixture",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0713",
+      "source_id": "Q159566",
+      "source_name": "",
+      "source_kind": "maker",
+      "target_id": "Q900003",
+      "target_name": "",
+      "target_kind": "maker",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "fixture degree",
+      "source_url": "https://example.test/degree",
+      "source_title": "Degree fixture",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0714",
+      "source_id": "Q159566",
+      "source_name": "",
+      "source_kind": "maker",
+      "target_id": "Q900004",
+      "target_name": "",
+      "target_kind": "maker",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "fixture degree",
+      "source_url": "https://example.test/degree",
+      "source_title": "Degree fixture",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0715",
+      "source_id": "Q159566",
+      "source_name": "",
+      "source_kind": "maker",
+      "target_id": "Q900005",
+      "target_name": "",
+      "target_kind": "maker",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "fixture degree",
+      "source_url": "https://example.test/degree",
+      "source_title": "Degree fixture",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0716",
+      "source_id": "Q159566",
+      "source_name": "",
+      "source_kind": "maker",
+      "target_id": "Q900006",
+      "target_name": "",
+      "target_kind": "maker",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "fixture degree",
+      "source_url": "https://example.test/degree",
+      "source_title": "Degree fixture",
+      "confidence": "stated",
+      "status": "verified"
+    },
+    {
+      "edge_id": "E0716",
+      "source_id": "Q139028481",
+      "source_name": "",
+      "source_kind": "maker",
+      "target_id": "Q900007",
+      "target_name": "",
+      "target_kind": "maker",
+      "type": "influence",
+      "qualifier": "cited",
+      "evidence_quote": "fixture degree",
+      "source_url": "https://example.test/degree",
+      "source_title": "Degree fixture",
       "confidence": "stated",
       "status": "verified"
     }

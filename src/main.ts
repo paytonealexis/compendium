@@ -1,6 +1,8 @@
 import "@fontsource/ibm-plex-mono/400.css";
 import "./style.css";
+import { applyFilters, type FilterState } from "./graph/filter";
 import type { GraphResponse } from "./graph/types";
+import { mountFilterBar } from "./render/filter-bar";
 import { mountGraph } from "./render/mount";
 
 const app = document.querySelector<HTMLElement>("#app");
@@ -53,14 +55,29 @@ function showGraph(data: GraphResponse): void {
   mark.textContent = "compendium";
   const list = document.createElement("ul");
   list.className = "sr-only";
-  for (const node of data.nodes) {
-    const item = document.createElement("li");
-    item.textContent = `${node.label}, ${node.kind}`;
-    item.dataset.id = node.id;
-    list.append(item);
-  }
   app!.append(graph, mark, list);
-  mountGraph(graph, data);
+
+  const state: FilterState = { influence: "all", includeWorks: false, hiddenCategories: [] };
+  let stop: (() => void) | null = null;
+  const bar = mountFilterBar(app!, data, state, () => render());
+
+  const render = () => {
+    stop?.();
+    const view = applyFilters(data, state);
+    graph.dataset.nodes = String(view.nodes.length);
+    graph.dataset.edges = String(view.edges.length);
+    list.replaceChildren();
+    for (const node of view.nodes) {
+      const item = document.createElement("li");
+      item.textContent = `${node.label}, ${node.kind}`;
+      item.dataset.id = node.id;
+      list.append(item);
+    }
+    bar.setCount(view.nodes.length, view.edges.length);
+    stop = mountGraph(graph, view);
+  };
+
+  render();
 }
 
 const loading = document.createElement("p");

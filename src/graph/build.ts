@@ -44,7 +44,7 @@ function indexEntities(tables: SheetTables): Map<string, GraphNode> {
   const nodes = new Map<string, GraphNode>();
   const add = (kind: NodeKind, id: string, label: string, category: string) => {
     if (!id || !label) return;
-    nodes.set(`${kind}:${id}`, { id, kind, label, category });
+    nodes.set(`${kind}:${id}`, { id, kind, label, category, totalDegree: 0 });
   };
   for (const row of tables.makers) {
     add("maker", cell(row.maker_id), cell(row.name), cell(row.categories));
@@ -56,6 +56,117 @@ function indexEntities(tables: SheetTables): Map<string, GraphNode> {
     add("org", cell(row.org_id), cell(row.name), cell(row.category));
   }
   return nodes;
+}
+
+const WORKS_PER_MAKER = 4;
+const WORKS_CAP = 12;
+
+function splitIds(value: string): string[] {
+  return value
+    .split(/[;,]/)
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+function degreesOf(edges: LinkedEdge[]): Map<string, number> {
+  const degree = new Map<string, number>();
+  for (const edge of edges) {
+    degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
+    if (edge.target !== edge.source) degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
+  }
+  return degree;
+}
+
+function linked(edges: GraphEdge[], a: string, b: string): boolean {
+  return edges.some(
+    (edge) => (edge.source === a && edge.target === b) || (edge.source === b && edge.target === a),
+  );
+}
+
+function catalogEdge(workId: string, makerId: string): GraphEdge {
+  return {
+    id: `C:${workId}:${makerId}`,
+    source: workId,
+    target: makerId,
+    type: "catalog",
+    qualifier: "catalogued",
+    evidence_quote: "",
+    source_url: "",
+    source_title: "",
+    confidence: "",
+  };
+}
+
+/**
+ * Works tied to makers already in the neighborhood, capped so one prolific maker
+ * cannot flood a 1-hop view. Focus-maker works come first.
+ */
+function attachWorks(
+  tables: SheetTables,
+  nodes: Map<string, GraphNode>,
+  edges: LinkedEdge[],
+  visible: Map<string, GraphNode>,
+  focusId: string,
+): GraphEdge[] {
+  const makers = [...visible.values()].filter((node) => node.kind === "maker");
+  makers.sort((a, b) => {
+    if (a.id === focusId) return -1;
+    if (b.id === focusId) return 1;
+    return a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
+  });
+  const makerById = new Map(makers.map((maker) => [maker.id, maker]));
+  const catalog = new Map<string, GraphNode[]>();
+  for (const row of tables.works) {
+    const work = nodes.get(`work:${cell(row.work_id)}`);
+    if (!work) continue;
+    for (const makerId of splitIds(cell(row.maker_ids))) {
+      if (!makerById.has(makerId)) continue;
+      const list = catalog.get(makerId) ?? [];
+      if (!list.some((item) => item.id === work.id)) list.push(work);
+      catalog.set(makerId, list);
+    }
+  }
+  for (const list of catalog.values()) {
+    list.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  }
+
+  const taken = new Map<string, number>();
+  let added = 0;
+  const consider = (work: GraphNode, makerId: string) => {
+    if (visible.has(work.id)) return;
+    if (added >= WORKS_CAP) return;
+    const used = taken.get(makerId) ?? 0;
+    if (used >= WORKS_PER_MAKER) return;
+    visible.set(work.id, work);
+    taken.set(makerId, used + 1);
+    added += 1;
+  };
+
+  const focusMaker = makerById.get(focusId);
+  if (focusMaker) {
+    for (const work of catalog.get(focusMaker.id) ?? []) consider(work, focusMaker.id);
+  }
+
+  for (const edge of edges) {
+    const work = edge.sourceNode.kind === "work" ? edge.sourceNode : edge.targetNode.kind === "work" ? edge.targetNode : null;
+    const other = work === edge.sourceNode ? edge.targetNode : edge.sourceNode;
+    if (!work || other.kind === "work" || !visible.has(other.id)) continue;
+    consider(work, other.kind === "maker" ? other.id : focusId);
+  }
+
+  for (const maker of makers) {
+    if (maker.id === focusId) continue;
+    for (const work of catalog.get(maker.id) ?? []) consider(work, maker.id);
+  }
+
+  const catalogEdges: GraphEdge[] = [];
+  for (const maker of makers) {
+    for (const work of catalog.get(maker.id) ?? []) {
+      if (!visible.has(work.id)) continue;
+      catalogEdges.push(catalogEdge(work.id, maker.id));
+    }
+  }
+  return catalogEdges;
 }
 
 interface LinkedEdge extends GraphEdge {
@@ -110,12 +221,15 @@ export function buildNeighborhood(tables: SheetTables, focus: string | null | un
   }
 
   const edges = verifiedEdges(tables, nodes);
+  const degree = degreesOf(edges);
   const incident = edges.filter((edge) => edge.source === focusNode.id || edge.target === focusNode.id);
   const visible = new Map<string, GraphNode>([[focusNode.id, focusNode]]);
   for (const edge of incident) {
     visible.set(edge.sourceNode.id, edge.sourceNode);
     visible.set(edge.targetNode.id, edge.targetNode);
   }
+
+  const catalogEdges = attachWorks(tables, nodes, edges, visible, focusNode.id);
 
   const visibleEdges = edges
     .filter((edge) => visible.has(edge.source) && visible.has(edge.target))
@@ -129,14 +243,20 @@ export function buildNeighborhood(tables: SheetTables, focus: string | null | un
       source_url: edge.source_url,
       source_title: edge.source_title,
       confidence: edge.confidence,
-    }))
-    .sort((a, b) => a.id.localeCompare(b.id));
+    }));
 
-  const ordered = [...visible.values()].sort((a, b) => {
-    if (a.id === focusNode.id) return -1;
-    if (b.id === focusNode.id) return 1;
-    return a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
-  });
+  for (const edge of catalogEdges) {
+    if (!linked(visibleEdges, edge.source, edge.target)) visibleEdges.push(edge);
+  }
+  visibleEdges.sort((a, b) => a.id.localeCompare(b.id));
+
+  const ordered = [...visible.values()]
+    .map((node) => ({ ...node, totalDegree: degree.get(node.id) ?? 0 }))
+    .sort((a, b) => {
+      if (a.id === focusNode.id) return -1;
+      if (b.id === focusNode.id) return 1;
+      return a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
+    });
 
   return { focus: focusNode.id, nodes: ordered, edges: visibleEdges };
 }

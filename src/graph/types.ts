@@ -7,6 +7,8 @@ export interface GraphNode {
   kind: NodeKind;
   label: string;
   category: string;
+  /** Verified edges touching this node in the full edges table, not just this neighborhood. */
+  totalDegree: number;
 }
 
 export interface GraphEdge {

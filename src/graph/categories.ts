@@ -6,6 +6,12 @@ const CATEGORY_COLORS: Record<string, string> = {
   LIT: "#F4A261",
   MUS: "#3A86FF",
   MUSIC: "#3A86FF",
+  ARC: "#8D6E63",
+  DES: "#6B7C6A",
+  TV: "#7B6D8D",
+  FAS: "#A67C52",
+  THE: "#8A6A4F",
+  DAN: "#5C7A8A",
 };
 
 export const NEUTRAL_CATEGORY = "#9A9A9A";
