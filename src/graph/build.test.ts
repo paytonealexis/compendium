@@ -26,16 +26,43 @@ describe("rowsFromValues", () => {
 describe("buildNeighborhood", () => {
   const sample: SheetTables = {
     makers: [
-      row({ maker_id: "Q1", name: "Ada", categories: "LIT", "Check Status": "unchecked" }),
+      row({
+        maker_id: "Q1",
+        name: "Ada",
+        categories: "LIT",
+        short_description: "poet",
+        subtitle: "ignored subtitle",
+        role: "ignored role",
+        summary: "Ada writes poems.",
+        "Check Status": "unchecked",
+      }),
       row({ maker_id: "Q2", name: "Ada", categories: "ART; FIL", "Check Status": "flagged" }),
       row({ maker_id: "", name: "dropped: out of scope", categories: "ART", "Check Status": "" }),
       row({ maker_id: "M-000001", name: "Bea", categories: "MUS", "Check Status": "unchecked" }),
     ],
     works: [
-      row({ work_id: "Q9", title: "Lamp", category: "FIL", maker_ids: "Q1", "Check Status": "unchecked" }),
+      row({
+        work_id: "Q9",
+        title: "Lamp",
+        category: "FIL",
+        maker_ids: "Q1",
+        short_description: "short film",
+        summary: "A lamp in a room.",
+        "Check Status": "unchecked",
+      }),
       row({ work_id: "Q10", title: "Poster", category: "ART", maker_ids: "Q1", "Check Status": "unchecked" }),
     ],
-    orgs: [row({ org_id: "Q8", name: "Band", category: "MUS", "Check Status": "unchecked" })],
+    orgs: [
+      row({
+        org_id: "Q8",
+        name: "Band",
+        category: "MUS",
+        short_description: "duo",
+        kind: "ignored kind",
+        summary: "Band plays together.",
+        "Check Status": "unchecked",
+      }),
+    ],
     edges: [
       row({
         edge_id: "E1",
@@ -158,6 +185,22 @@ describe("buildNeighborhood", () => {
       source_title: "Ada interview",
       type: "influence",
       qualifier: "cited",
+    });
+    expect(graph.nodes.find((node) => node.id === "Q1")).toMatchObject({
+      subtitle: "poet",
+      summary: "Ada writes poems.",
+    });
+    expect(graph.nodes.find((node) => node.id === "Q9")).toMatchObject({
+      subtitle: "short film",
+      summary: "A lamp in a room.",
+    });
+  });
+
+  it("prefers short_description for an org subtitle and keeps summary", () => {
+    const graph = buildNeighborhood(sample, "Q8");
+    expect(graph.nodes.find((node) => node.id === "Q8")).toMatchObject({
+      subtitle: "duo",
+      summary: "Band plays together.",
     });
   });
 

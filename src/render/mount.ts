@@ -617,7 +617,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       if (attr.kind === "work") {
         const node = data.nodes.find((item) => item.id === hovered);
-        const text = node?.year ? `${attr.label} · ${node.year}` : attr.label;
+        const text = attr.subtitle || (node?.year ? `${attr.label} · ${node.year}` : attr.label);
         drawTooltip(context, center, WORK_RADIUS * 2, text);
       } else {
         drawTooltip(context, center, box.boxH, attr.subtitle || categoryLabel(attr.category, attr.kind));

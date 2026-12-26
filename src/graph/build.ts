@@ -60,19 +60,20 @@ function indexEntities(tables: SheetTables): Map<string, GraphNode> {
   };
   for (const row of tables.makers) {
     add("maker", cell(row.maker_id), cell(row.name), cell(row.categories), {
-      subtitle: firstCell(row, ["subtitle", "role"]),
+      subtitle: firstCell(row, ["short_description", "subtitle", "role"]),
       summary: firstCell(row, ["summary", "bio", "biography", "description"]),
     });
   }
   for (const row of tables.works) {
     add("work", cell(row.work_id), cell(row.title), cell(row.category), {
       year: firstCell(row, ["year"]),
+      subtitle: firstCell(row, ["short_description", "subtitle"]),
       summary: firstCell(row, ["summary", "description"]),
     });
   }
   for (const row of tables.orgs) {
     add("org", cell(row.org_id), cell(row.name), cell(row.category), {
-      subtitle: firstCell(row, ["subtitle", "kind"]),
+      subtitle: firstCell(row, ["short_description", "subtitle", "kind"]),
       summary: firstCell(row, ["summary", "bio", "description"]),
     });
   }
