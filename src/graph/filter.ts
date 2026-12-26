@@ -85,6 +85,56 @@ export function applyFilters(data: GraphResponse, state: FilterState): GraphResp
       }
     }
     edges = visibleEdges();
+  } else {
+    const byId = new Map(data.nodes.map((node) => [node.id, node]));
+    const neighbors = new Map<string, string[]>();
+    for (const edge of data.edges) {
+      if (!edgeAllowed(edge.type, hiddenConnections)) continue;
+      const source = neighbors.get(edge.source) ?? [];
+      source.push(edge.target);
+      neighbors.set(edge.source, source);
+      const target = neighbors.get(edge.target) ?? [];
+      target.push(edge.source);
+      neighbors.set(edge.target, target);
+    }
+    const linked = new Set(edges.map((edge) => `${edge.source}|${edge.target}`));
+    const bridges: GraphResponse["edges"] = [];
+    for (const node of data.nodes) {
+      if (node.kind !== "work") continue;
+      const makers = [...new Set((neighbors.get(node.id) ?? []).filter((id) => keep.has(id) && byId.get(id)?.kind !== "work"))].sort();
+      for (let i = 0; i < makers.length; i++) {
+        for (let j = i + 1; j < makers.length; j++) {
+          const source = makers[i];
+          const target = makers[j];
+          const key = `${source}|${target}`;
+          const reverse = `${target}|${source}`;
+          if (linked.has(key) || linked.has(reverse)) continue;
+          linked.add(key);
+          bridges.push({
+            id: `bridge:${node.id}:${source}:${target}`,
+            source,
+            target,
+            type: "relation",
+            qualifier: "",
+            evidence_quote: "",
+            source_url: "",
+            source_title: "",
+            confidence: "",
+          });
+        }
+      }
+    }
+    edges = [...edges, ...bridges];
+    const connected = new Set<string>();
+    for (const edge of edges) {
+      connected.add(edge.source);
+      connected.add(edge.target);
+    }
+    for (const id of [...keep]) {
+      if (id === data.focus) continue;
+      if (!connected.has(id)) keep.delete(id);
+    }
+    edges = edges.filter((edge) => keep.has(edge.source) && keep.has(edge.target));
   }
 
   return {

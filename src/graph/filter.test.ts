@@ -72,4 +72,23 @@ describe("applyFilters", () => {
     const hiddenCategory = applyFilters(graph, { ...base, includeWorks: true, hiddenCategories: ["film"] });
     expect(hiddenCategory.nodes.map((node) => node.id)).not.toContain("W1");
   });
+
+  it("bridges makers that share a work and hides the work in creators-only mode", () => {
+    const bridged: GraphResponse = {
+      focus: null,
+      nodes: [
+        { id: "Q8", kind: "maker", label: "Ada", category: "ART", totalDegree: 1 },
+        { id: "Q9", kind: "maker", label: "Bea", category: "FIL", totalDegree: 1 },
+        { id: "W2", kind: "work", label: "Shared", category: "FIL", totalDegree: 2 },
+      ],
+      edges: [edge("C1", "Q8", "W2", "catalog"), edge("C2", "Q9", "W2", "catalog")],
+    };
+    const makersOnly = applyFilters(bridged, { ...base, includeWorks: false });
+    expect(makersOnly.nodes.map((node) => node.id).sort()).toEqual(["Q8", "Q9"]);
+    expect(makersOnly.nodes.every((node) => node.kind !== "work")).toBe(true);
+    expect(makersOnly.edges).toHaveLength(1);
+    expect([makersOnly.edges[0].source, makersOnly.edges[0].target].sort()).toEqual(["Q8", "Q9"]);
+    const withWorks = applyFilters(bridged, { ...base, includeWorks: true });
+    expect(withWorks.nodes.map((node) => node.id)).toContain("W2");
+  });
 });
