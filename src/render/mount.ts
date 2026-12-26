@@ -1122,8 +1122,11 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const fresh = !options.positions;
   const animate = Boolean(options.animateFrom && Object.keys(animateFrom).length > 0);
   let animating = animate;
+  let settled = false;
   const finishSettle = () => {
+    settled = true;
     settleView();
+    if (selected) later(60, () => frameIds(neighborhoodOf(selected!)));
     options.onSettled?.();
   };
   if (animate) {
@@ -1210,6 +1213,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     },
     setSidebarOpen: (open: boolean) => {
       sidebarOpen = open;
+      if (!settled || animating) return;
       if (selected) frameIds(neighborhoodOf(selected));
       else settleView();
     },

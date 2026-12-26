@@ -98,6 +98,7 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
     graph.dataset.threshold = String(thresholdFor(data, state));
     graph.dataset.selected = selected ?? "";
     graph.dataset.makers = String(next.nodes.filter((node) => node.kind !== "work").length);
+    graph.dataset.component = selected ? String(next.nodes.length) : "";
     list.replaceChildren();
     for (const node of next.nodes) {
       const item = document.createElement("li");
