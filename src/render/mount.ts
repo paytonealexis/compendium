@@ -453,7 +453,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       maxY = Math.max(maxY, attr.y);
     }
     if (!Number.isFinite(minX) || !graph.hasNode(focusId)) return;
-    const pad = 1.35;
+    const pad = selected ? 1.18 : 1.35;
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
     const halfW = Math.max((maxX - minX) / 2, 0.4) * pad;
@@ -1127,21 +1127,6 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     settled = true;
     settleView();
     if (selected) later(60, () => frameIds(neighborhoodOf(selected!)));
-    const focusPoint = selected && graph.hasNode(selected) ? graph.getNodeAttributes(selected) : null;
-    container.dataset.layout = focusedLayout ? "rings" : Object.keys(saved).length > 0 ? "saved" : "seed";
-    container.dataset.focusxy = focusPoint ? `${focusPoint.x.toFixed(1)},${focusPoint.y.toFixed(1)}` : "";
-    container.dataset.hop2 = String(graph.nodes().filter((id) => hopOf(id) === 2).length);
-    container.dataset.frame = selected ? String(neighborhoodOf(selected).length) : "";
-    const boxed = renderer.getCustomBBox();
-    container.dataset.camera = camera.ratio.toFixed(3);
-    container.dataset.bbox = boxed ? `${boxed.x[0].toFixed(0)}:${boxed.x[1].toFixed(0)}` : "none";
-    if (selected && graph.hasNode(selected)) {
-      const hop2 = graph.nodes().find((id) => hopOf(id) === 2);
-      if (hop2) {
-        const point = graph.getNodeAttributes(hop2);
-        container.dataset.hop2xy = `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
-      }
-    }
     options.onSettled?.();
   };
   if (animate) {

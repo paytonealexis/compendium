@@ -92,6 +92,17 @@ describe("layoutFocusRadial", () => {
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(Math.max(...ys) - Math.min(...ys));
     expect(focusCardsOverlap(laid, [selected, ...neighbors])).toBe(false);
   });
+
+  it("keeps a large direct-neighbor ring from overlapping", () => {
+    const neighbors = Array.from({ length: 28 }, (_, index) => ({
+      id: `N${index}`,
+      width: 120 + (index % 5) * 12,
+      height: 38,
+    }));
+    const selected = { id: "S", width: 168, height: 38 };
+    const laid = layoutFocusRadial("S", neighbors, selected);
+    expect(focusCardsOverlap(laid, [selected, ...neighbors])).toBe(false);
+  });
 });
 
 describe("layoutFocusComponent", () => {

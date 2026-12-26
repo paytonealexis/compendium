@@ -296,8 +296,9 @@ export function layoutFocusRadial(
   const count = ordered.length;
   const widest = Math.max(selectedCard.width, ...ordered.map((card) => card.width), 72);
   const tallest = Math.max(selectedCard.height, ...ordered.map((card) => card.height), 38);
-  const rx = Math.max(168, widest * 0.72 + count * 16);
-  const ry = Math.max(108, tallest * 1.8 + count * 10);
+  const span = ordered.reduce((sum, card) => sum + card.width + 22, selectedCard.width);
+  const rx = Math.max(168, span / (Math.PI * 2) * 1.2, widest * 0.72 + count * 16);
+  const ry = Math.max(108, rx * 0.64, tallest * 1.8 + count * 10);
   ordered.forEach((card, index) => {
     const angle = -Math.PI / 2 + (Math.PI * 2 * index) / Math.max(count, 1);
     const wobble = 0.94 + hashUnit(`${card.id}:focus`) * 0.12;
@@ -307,7 +308,7 @@ export function layoutFocusRadial(
     };
   });
 
-  for (let pass = 0; pass < 28; pass++) {
+  for (let pass = 0; pass < 60; pass++) {
     let moved = false;
     const ids = [selected, ...ordered.map((card) => card.id)];
     for (let i = 0; i < ids.length; i++) {
@@ -385,7 +386,7 @@ export function layoutFocusComponent(
   const ring1 = cards.filter((card) => (hops.get(card.id) ?? 99) === 1);
   const positions = layoutFocusRadial(selected, ring1, selectedCard);
   const outer = ring1OuterRadius(selected, positions, [selectedCard, ...ring1]);
-  const ringGap = 78;
+  const ringGap = 96;
   const byHop = new Map<number, string[]>();
   for (const [id, hop] of hops) {
     if (hop < 2) continue;
