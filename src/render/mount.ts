@@ -771,13 +771,19 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
           const ux = dx / dist;
           const uy = dy / dist;
           if (a.id !== selected) {
-            const point = { x: attrA.x - ux * push, y: attrA.y - uy * push };
+            let point = { x: attrA.x - ux * push, y: attrA.y - uy * push };
+            if (Math.hypot(point.x, point.y) < Math.hypot(attrA.x, attrA.y)) {
+              point = { x: attrA.x - uy * push, y: attrA.y + ux * push };
+            }
             graph.setNodeAttribute(a.id, "x", point.x);
             graph.setNodeAttribute(a.id, "y", point.y);
             targets[a.id] = point;
           }
           if (b.id !== selected) {
-            const point = { x: attrB.x + ux * push, y: attrB.y + uy * push };
+            let point = { x: attrB.x + ux * push, y: attrB.y + uy * push };
+            if (Math.hypot(point.x, point.y) < Math.hypot(attrB.x, attrB.y)) {
+              point = { x: attrB.x + uy * push, y: attrB.y - ux * push };
+            }
             graph.setNodeAttribute(b.id, "x", point.x);
             graph.setNodeAttribute(b.id, "y", point.y);
             targets[b.id] = point;
@@ -790,35 +796,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     }
   };
 
-  const keepSelectedClear = () => {
-    if (!selected || !graph.hasNode(selected)) return;
-    const ratio = Math.max(renderer.getGraphToViewportRatio(), 0.0001);
-    const selectedCard = makerCards().find((item) => item.id === selected);
-    if (!selectedCard) return;
-    for (const item of makerCards()) {
-      if (hopOf(item.id) !== 1) continue;
-      const overlapX = (selectedCard.width + item.width) / 2 + 16 - Math.abs(item.center.x - selectedCard.center.x);
-      const overlapY = (selectedCard.height + item.height) / 2 + 16 - Math.abs(item.center.y - selectedCard.center.y);
-      if (overlapX <= 0 || overlapY <= 0) continue;
-      const attr = graph.getNodeAttributes(item.id);
-      const dist = Math.hypot(attr.x, attr.y) || 0.01;
-      const push = (Math.max(overlapX, overlapY) + 4) / ratio;
-      const point = { x: attr.x + (attr.x / dist) * push, y: attr.y + (attr.y / dist) * push };
-      graph.setNodeAttribute(item.id, "x", point.x);
-      graph.setNodeAttribute(item.id, "y", point.y);
-      targets[item.id] = point;
-    }
-    renderer.refresh();
-  };
-
   const settleFocusCards = () => {
     if (!selected) return;
     frameIds(neighborhoodOf(selected), false);
     separateFocusCards();
-    keepSelectedClear();
     frameIds(neighborhoodOf(selected), false);
     separateFocusCards();
-    keepSelectedClear();
     container.dataset.scale = labelScale.toFixed(2);
     container.dataset.overlap = focusCardsOverlapPixels() ? "1" : "0";
   };

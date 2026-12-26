@@ -355,6 +355,15 @@ export function layoutFocusRadial(
     });
   });
   separateFocusCards(selected, [selected, ...ordered.map((card) => card.id)], cards, positions);
+  for (const card of ordered) {
+    const point = positions[card.id];
+    if (!point) continue;
+    const minDist = (selectedCard.width + card.width) / 2 + 28;
+    const dist = Math.hypot(point.x, point.y) || 0.01;
+    if (dist >= minDist) continue;
+    positions[card.id] = { x: (point.x / dist) * minDist, y: (point.y / dist) * minDist };
+  }
+  separateFocusCards(selected, [selected, ...ordered.map((card) => card.id)], cards, positions);
   return positions;
 }
 
