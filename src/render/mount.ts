@@ -443,7 +443,6 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     renderer.setCustomBBox(null);
     camera.setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
     renderer.refresh();
-    const ratio = Math.max(renderer.getGraphToViewportRatio(), 0.0001);
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -452,8 +451,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       if (!graph.hasNode(id)) continue;
       const attr = graph.getNodeAttributes(id);
       const deep = Boolean(selected && hopOf(id) >= 2);
-      const halfW = (attr.kind === "work" ? WORK_RADIUS : deep ? Math.max(attr.size, 4) : cardWidth(attr.label) / 2) / ratio;
-      const halfH = (attr.kind === "work" ? WORK_RADIUS : deep ? Math.max(attr.size, 4) : cardBox().boxH / 2) / ratio;
+      const halfW = attr.kind === "work" ? WORK_RADIUS : deep ? Math.max(attr.size, 4) : cardWidth(attr.label) / 2;
+      const halfH = attr.kind === "work" ? WORK_RADIUS : deep ? Math.max(attr.size, 4) : cardBox().boxH / 2;
       minX = Math.min(minX, attr.x - halfW);
       maxX = Math.max(maxX, attr.x + halfW);
       minY = Math.min(minY, attr.y - halfH);
@@ -756,11 +755,13 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         applyFocusLayout();
         placeWorks();
         frameIds(neighborhoodOf(selected), false);
-        for (let pass = 0; pass < 12 && focusCardsOverlapPixels() && labelScale > 0.56; pass++) {
-          labelScale = Math.max(0.56, labelScale * 0.94);
+        for (let pass = 0; pass < 16 && focusCardsOverlapPixels() && labelScale > 0.52; pass++) {
+          labelScale = Math.max(0.52, labelScale * 0.92);
           applyFocusLayout();
           frameIds(neighborhoodOf(selected), false);
         }
+        container.dataset.scale = labelScale.toFixed(2);
+        container.dataset.overlap = focusCardsOverlapPixels() ? "1" : "0";
         return;
       }
       labelScale = 1;
