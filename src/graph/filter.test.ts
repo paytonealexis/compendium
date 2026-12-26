@@ -10,7 +10,8 @@ const graph: GraphResponse = {
     { id: "Q3", kind: "maker", label: "Twice", category: "LIT", totalDegree: 2 },
     { id: "Q4", kind: "maker", label: "Five", category: "ART", totalDegree: 5 },
     { id: "Q5", kind: "maker", label: "Seven", category: "PHO", totalDegree: 7 },
-    { id: "W1", kind: "work", label: "Poster", category: "FIL", totalDegree: 0 },
+    { id: "W1", kind: "work", label: "Poster", category: "FIL", totalDegree: 1 },
+    { id: "W0", kind: "work", label: "Unlinked", category: "FIL", totalDegree: 0 },
   ],
   edges: [
     edge("E1", "Q2", "Q1", "admiration"),
@@ -67,6 +68,7 @@ describe("applyFilters", () => {
   it("shows a work only when included and its maker is still visible", () => {
     const shown = applyFilters(graph, { ...base, includeWorks: true });
     expect(shown.nodes.map((node) => node.id)).toContain("W1");
+    expect(shown.nodes.map((node) => node.id)).not.toContain("W0");
     const hiddenCategory = applyFilters(graph, { ...base, includeWorks: true, hiddenCategories: ["film"] });
     expect(hiddenCategory.nodes.map((node) => node.id)).not.toContain("W1");
   });

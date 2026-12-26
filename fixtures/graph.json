@@ -39,14 +39,6 @@
       "totalDegree": 2
     },
     {
-      "id": "W-000101",
-      "kind": "work",
-      "label": "color falls down",
-      "category": "ART",
-      "totalDegree": 0,
-      "year": "2019"
-    },
-    {
       "id": "Q159566",
       "kind": "maker",
       "label": "Cy Twombly",
@@ -103,14 +95,6 @@
       "totalDegree": 1
     },
     {
-      "id": "W-000102",
-      "kind": "work",
-      "label": "night reel",
-      "category": "FIL",
-      "totalDegree": 0,
-      "year": "2021"
-    },
-    {
       "id": "Q42313483",
       "kind": "maker",
       "label": "Olivia Parker",
@@ -140,28 +124,6 @@
     }
   ],
   "edges": [
-    {
-      "id": "C:W-000101:Q108301335",
-      "source": "W-000101",
-      "target": "Q108301335",
-      "type": "catalog",
-      "qualifier": "catalogued",
-      "evidence_quote": "",
-      "source_url": "",
-      "source_title": "",
-      "confidence": ""
-    },
-    {
-      "id": "C:W-000102:Q108301335",
-      "source": "W-000102",
-      "target": "Q108301335",
-      "type": "catalog",
-      "qualifier": "catalogued",
-      "evidence_quote": "",
-      "source_url": "",
-      "source_title": "",
-      "confidence": ""
-    },
     {
       "id": "E0609",
       "source": "Q139028481",

@@ -90,7 +90,7 @@ function splitIds(value: string): string[] {
     .filter(Boolean);
 }
 
-function degreesOf(edges: LinkedEdge[]): Map<string, number> {
+export function degreesOf(edges: { source: string; target: string }[]): Map<string, number> {
   const degree = new Map<string, number>();
   for (const edge of edges) {
     degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
@@ -154,8 +154,10 @@ function attachWorks(
 
   const taken = new Map<string, number>();
   let added = 0;
+  const degree = degreesOf(edges);
   const consider = (work: GraphNode, makerId: string) => {
     if (visible.has(work.id)) return;
+    if ((degree.get(work.id) ?? 0) < 1) return;
     if (added >= WORKS_CAP) return;
     const used = taken.get(makerId) ?? 0;
     if (used >= WORKS_PER_MAKER) return;
@@ -244,6 +246,9 @@ export function buildNeighborhood(tables: SheetTables, focus: string | null | un
 
   const edges = verifiedEdges(tables, nodes);
   const degree = degreesOf(edges);
+  if ((degree.get(focusNode.id) ?? 0) < 1) {
+    throw new GraphBuildError(404, `No verified connections for ${focusNode.id}`);
+  }
   const incident = edges.filter((edge) => edge.source === focusNode.id || edge.target === focusNode.id);
   const visible = new Map<string, GraphNode>([[focusNode.id, focusNode]]);
   for (const edge of incident) {
@@ -270,15 +275,18 @@ export function buildNeighborhood(tables: SheetTables, focus: string | null | un
   for (const edge of catalogEdges) {
     if (!linked(visibleEdges, edge.source, edge.target)) visibleEdges.push(edge);
   }
-  visibleEdges.sort((a, b) => a.id.localeCompare(b.id));
-
   const ordered = [...visible.values()]
+    .filter((node) => (degree.get(node.id) ?? 0) >= 1)
     .map((node) => ({ ...node, totalDegree: degree.get(node.id) ?? 0 }))
     .sort((a, b) => {
       if (a.id === focusNode.id) return -1;
       if (b.id === focusNode.id) return 1;
       return a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
     });
+  const kept = new Set(ordered.map((node) => node.id));
+  const edgesOut = visibleEdges
+    .filter((edge) => kept.has(edge.source) && kept.has(edge.target))
+    .sort((a, b) => a.id.localeCompare(b.id));
 
-  return { focus: focusNode.id, nodes: ordered, edges: visibleEdges };
+  return { focus: focusNode.id, nodes: ordered, edges: edgesOut };
 }

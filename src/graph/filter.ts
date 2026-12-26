@@ -55,6 +55,7 @@ export function applyFilters(data: GraphResponse, state: FilterState): GraphResp
   const keep = new Set<string>();
 
   for (const node of data.nodes) {
+    if (node.totalDegree < 1) continue;
     if (node.id === data.focus) {
       keep.add(node.id);
       continue;

@@ -28,7 +28,7 @@ async function load(q: string, random: boolean) {
   const tables = await loadTables();
   if (random) {
     const maker = randomMaker(tables);
-    if (!maker) return { status: 404, body: { error: "no maker with two verified connections" } };
+    if (!maker) return { status: 404, body: { error: "no maker with a verified connection" } };
     return { status: 200, body: maker };
   }
   return { status: 200, body: { makers: searchMakers(tables, q) } };

@@ -49,7 +49,7 @@ function graphApi(env: Record<string, string>): Plugin {
         const sourceTables = live ? await live.loadTables() : fixture;
         if (params.get("random") === "1") {
           const maker = randomMaker(sourceTables);
-          if (!maker) send(res, 404, { error: "no maker with two verified connections" });
+          if (!maker) send(res, 404, { error: "no maker with a verified connection" });
           else send(res, 200, maker);
           return;
         }

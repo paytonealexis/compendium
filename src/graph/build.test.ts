@@ -169,11 +169,12 @@ describe("buildNeighborhood", () => {
   it("keeps unchecked entities and drops anything that is not a verified id join", () => {
     const graph = buildNeighborhood(sample, "Q1");
     expect(graph.focus).toBe("Q1");
-    expect(graph.nodes.map((node) => node.id).sort()).toEqual(["Q1", "Q10", "Q2", "Q9"]);
-    expect(graph.edges.map((edge) => edge.id)).toEqual(["C:Q10:Q1", "E1", "E2"]);
+    expect(graph.nodes.map((node) => node.id).sort()).toEqual(["Q1", "Q2", "Q9"]);
+    expect(graph.edges.map((edge) => edge.id)).toEqual(["E1", "E2"]);
+    expect(graph.nodes.every((node) => node.totalDegree >= 1)).toBe(true);
     expect(graph.nodes.find((node) => node.id === "Q1")?.totalDegree).toBe(2);
     expect(graph.nodes.find((node) => node.id === "Q2")?.totalDegree).toBe(2);
-    expect(graph.nodes.find((node) => node.id === "Q10")?.totalDegree).toBe(0);
+    expect(graph.nodes.find((node) => node.id === "Q10")).toBeUndefined();
     expect(graph.nodes.find((node) => node.id === "Q2")).toMatchObject({
       kind: "maker",
       label: "Ada",
@@ -208,14 +209,17 @@ describe("buildNeighborhood", () => {
     const graph = buildNeighborhood(sample, "Q1");
     expect(graph.edges.map((edge) => edge.id)).not.toContain("E3");
     const aroundQ2 = buildNeighborhood(sample, "Q2");
-    expect(aroundQ2.edges.map((edge) => edge.id)).toEqual(["C:Q10:Q1", "E1", "E2", "E3"]);
-    expect(aroundQ2.nodes.map((node) => node.kind).sort()).toEqual(["maker", "maker", "org", "work", "work"]);
+    expect(aroundQ2.edges.map((edge) => edge.id)).toEqual(["E1", "E2", "E3"]);
+    expect(aroundQ2.nodes.map((node) => node.kind).sort()).toEqual(["maker", "maker", "org", "work"]);
   });
 
-  it("returns the focus alone when it has no verified neighbors", () => {
-    const graph = buildNeighborhood(sample, "M-000001");
-    expect(graph.nodes.map((node) => node.id)).toEqual(["M-000001"]);
-    expect(graph.edges).toEqual([]);
+  it("rejects a focus node that has no verified connections", () => {
+    expect(() => buildNeighborhood(sample, "M-000001")).toThrow(GraphBuildError);
+    try {
+      buildNeighborhood(sample, "M-000001");
+    } catch (error) {
+      expect(error).toMatchObject({ status: 404 });
+    }
   });
 
   it("rejects an unknown id", () => {
@@ -241,7 +245,8 @@ describe("fixture", () => {
       subtitle: "photographer",
       summary: "Priya Kambli makes photographs about family, memory, and the objects people keep.",
     });
-    expect(graph.nodes.find((node) => node.id === "W-000101")?.year).toBe("2019");
+    expect(graph.nodes.every((node) => node.totalDegree >= 1)).toBe(true);
+    expect(graph.nodes.find((node) => node.id === "W-000101")).toBeUndefined();
     expect(graph.edges.find((edge) => edge.id === "E0609")).toMatchObject({
       type: "admiration",
       qualifier: "cited",
@@ -255,10 +260,7 @@ describe("fixture", () => {
     ).toBe(true);
     expect(graph.nodes.find((node) => node.id === "Q159566")?.totalDegree).toBe(7);
     expect(graph.nodes.find((node) => node.id === "Q139028481")?.totalDegree).toBe(2);
-    expect(graph.nodes.filter((node) => node.kind === "work").map((node) => node.id).sort()).toEqual([
-      "W-000101",
-      "W-000102",
-    ]);
+    expect(graph.nodes.filter((node) => node.kind === "work")).toEqual([]);
     expect(graph.edges.filter((edge) => edge.type === "admiration").map((edge) => edge.id)).toEqual([
       "E0609",
       "E0610",
