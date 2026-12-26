@@ -790,47 +790,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     }
   };
 
-  const keepFocusRingsClear = () => {
-    if (!selected || !graph.hasNode(selected)) return;
-    const ratio = Math.max(renderer.getGraphToViewportRatio(), 0.0001);
-    const selectedAttr = graph.getNodeAttributes(selected);
-    const minHop1 = (cardWidth(selectedAttr.label) + cardBox().boxH) / 2 / ratio + 18 / ratio;
-    let outer = minHop1;
-    for (const id of graph.nodes()) {
-      if (hopOf(id) !== 1) continue;
-      const attr = graph.getNodeAttributes(id);
-      let dist = Math.hypot(attr.x, attr.y) || 0.01;
-      if (dist < minHop1) {
-        const point = { x: (attr.x / dist) * minHop1, y: (attr.y / dist) * minHop1 };
-        graph.setNodeAttribute(id, "x", point.x);
-        graph.setNodeAttribute(id, "y", point.y);
-        targets[id] = point;
-        dist = minHop1;
-      }
-      outer = Math.max(outer, dist + Math.max(cardWidth(attr.label), cardBox().boxH) / 2 / ratio);
-    }
-    const minOuter = outer + 24 / ratio;
-    for (const id of graph.nodes()) {
-      if (hopOf(id) < 2) continue;
-      const attr = graph.getNodeAttributes(id);
-      const dist = Math.hypot(attr.x, attr.y) || 0.01;
-      if (dist >= minOuter) continue;
-      const point = { x: (attr.x / dist) * minOuter, y: (attr.y / dist) * minOuter };
-      graph.setNodeAttribute(id, "x", point.x);
-      graph.setNodeAttribute(id, "y", point.y);
-      targets[id] = point;
-    }
-    renderer.refresh();
-  };
-
   const settleFocusCards = () => {
     if (!selected) return;
     frameIds(neighborhoodOf(selected), false);
     separateFocusCards();
-    keepFocusRingsClear();
     frameIds(neighborhoodOf(selected), false);
     separateFocusCards();
-    keepFocusRingsClear();
     container.dataset.scale = labelScale.toFixed(2);
     container.dataset.overlap = focusCardsOverlapPixels() ? "1" : "0";
   };
