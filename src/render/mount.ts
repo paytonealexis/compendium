@@ -818,37 +818,16 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     }
   };
 
-  const keepOuterRingsClear = () => {
-    if (!selected) return;
-    const ratio = Math.max(renderer.getGraphToViewportRatio(), 0.0001);
-    let outer = 48;
-    for (const card of makerCards()) {
-      if (hopOf(card.id) !== 1) continue;
-      const attr = graph.getNodeAttributes(card.id);
-      outer = Math.max(outer, Math.hypot(attr.x, attr.y) + Math.max(card.width, card.height) / 2 / ratio);
-    }
-    const minOuter = outer + 28;
-    for (const id of graph.nodes()) {
-      if (hopOf(id) < 2 || !graph.hasNode(id)) continue;
-      const attr = graph.getNodeAttributes(id);
-      const dist = Math.hypot(attr.x, attr.y) || 0.01;
-      if (dist >= minOuter) continue;
-      const point = { x: (attr.x / dist) * minOuter, y: (attr.y / dist) * minOuter };
-      graph.setNodeAttribute(id, "x", point.x);
-      graph.setNodeAttribute(id, "y", point.y);
-      targets[id] = point;
-    }
-  };
-
   const settleFocusCards = () => {
     if (!selected) return;
     frameIds(neighborhoodOf(selected), false);
     separateFocusCards();
     clearSelectedCard();
+    separateFocusCards();
     frameIds(neighborhoodOf(selected), false);
     separateFocusCards();
     clearSelectedCard();
-    keepOuterRingsClear();
+    separateFocusCards();
     container.dataset.scale = labelScale.toFixed(2);
     container.dataset.overlap = focusCardsOverlapPixels() ? "1" : "0";
   };
