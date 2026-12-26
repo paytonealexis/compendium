@@ -460,6 +460,13 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     }
     if (!Number.isFinite(minX) || !graph.hasNode(focusId)) return;
     const hasOuterRing = Boolean(selected && graph.nodes().some((id) => hopOf(id) >= 2));
+    if (selected && hasOuterRing) {
+      const margin = 36;
+      minX -= margin;
+      maxX += margin;
+      minY -= margin;
+      maxY += margin;
+    }
     const pad = selected ? (hasOuterRing ? 1.16 : 1.1) : 1.35;
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
@@ -496,20 +503,45 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       camera.setState({ ratio: camera.ratio * 1.08 });
       renderer.refresh();
     }
+    const panBy = (dx: number, dy: number, animate: boolean) => {
+      const from = renderer.viewportToFramedGraph({ x: width / 2, y: height / 2 });
+      const to = renderer.viewportToFramedGraph({ x: width / 2 - dx, y: height / 2 - dy });
+      const next = { x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y), ratio: camera.ratio };
+      if (animate) camera.animate(next, { duration: 420 });
+      else camera.setState(next);
+    };
     const fitted = neighborhoodBounds();
-    const dx = (safe.left + safe.right) / 2 - (fitted.left + fitted.right) / 2;
-    const dy = (safe.top + safe.bottom) / 2 - (fitted.top + fitted.bottom) / 2;
-    const from = renderer.viewportToFramedGraph({ x: width / 2, y: height / 2 });
-    const to = renderer.viewportToFramedGraph({ x: width / 2 - dx, y: height / 2 - dy });
-    const next = { x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y), ratio: camera.ratio };
-    if (animatePan) camera.animate(next, { duration: 420 });
-    else camera.setState(next);
+    panBy(
+      (safe.left + safe.right) / 2 - (fitted.left + fitted.right) / 2,
+      (safe.top + safe.bottom) / 2 - (fitted.top + fitted.bottom) / 2,
+      animatePan,
+    );
+    if (selected && graph.hasNode(selected)) {
+      renderer.refresh();
+      const attr = graph.getNodeAttributes(selected);
+      const point = renderer.graphToViewport({ x: attr.x, y: attr.y });
+      let dx = (safe.left + safe.right) / 2 - point.x;
+      let dy = (safe.top + safe.bottom) / 2 - point.y;
+      const bounds = neighborhoodBounds();
+      if (bounds.left + dx < safe.left) dx = safe.left - bounds.left;
+      if (bounds.right + dx > safe.right) dx = safe.right - bounds.right;
+      if (bounds.top + dy < safe.top) dy = safe.top - bounds.top;
+      if (bounds.bottom + dy > safe.bottom) dy = safe.bottom - bounds.bottom;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) panBy(dx, dy, false);
+    }
   };
 
   const neighborhoodOf = (id: string) => {
     if (!graph.hasNode(id)) return [];
     if (!selected) return [id, ...graph.neighbors(id)];
     return graph.nodes().filter((nodeId) => hopOf(nodeId) <= 1);
+  };
+
+  const frameNeighborhoodOf = (id: string) => {
+    const inner = neighborhoodOf(id);
+    if (!selected) return inner;
+    const hop2 = graph.nodes().filter((nodeId) => hopOf(nodeId) === 2);
+    return hop2.length > 0 && hop2.length <= 16 ? [...inner, ...hop2] : inner;
   };
 
   const panToSafe = () => {
@@ -820,11 +852,11 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
 
   const settleFocusCards = () => {
     if (!selected) return;
-    frameIds(neighborhoodOf(selected), false);
+    frameIds(frameNeighborhoodOf(selected), false);
     separateFocusCards();
     clearSelectedCard();
     separateFocusCards();
-    frameIds(neighborhoodOf(selected), false);
+    frameIds(frameNeighborhoodOf(selected), false);
     separateFocusCards();
     clearSelectedCard();
     separateFocusCards();
@@ -839,11 +871,11 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         labelScale = 1;
         applyFocusLayout();
         placeWorks();
-        frameIds(neighborhoodOf(selected), false);
+        frameIds(frameNeighborhoodOf(selected), false);
         for (let pass = 0; pass < 16 && focusCardsOverlapPixels() && labelScale > 0.52; pass++) {
           labelScale = Math.max(0.52, labelScale * 0.92);
           applyFocusLayout();
-          frameIds(neighborhoodOf(selected), false);
+          frameIds(frameNeighborhoodOf(selected), false);
         }
         settleFocusCards();
         return;
@@ -1316,7 +1348,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       selected = id;
       componentCache = null;
       renderer.refresh();
-      frameIds(neighborhoodOf(id));
+      frameIds(frameNeighborhoodOf(id));
     },
     clear: () => {
       selected = null;
