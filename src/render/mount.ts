@@ -7,13 +7,13 @@ import {
   categoryLabel,
   categorySelectedText,
 } from "../graph/categories";
+import { connectedComponent } from "../graph/component";
 import type { GraphResponse, NodeKind } from "../graph/types";
 
 const CARD = "#FCFBFA";
 const INK = "#1E1208";
 const EDGE = "#1E1208";
 const EDGE_SOFT = "rgba(30, 18, 8, 0.22)";
-const DIM_NODE = "#C9C0BA";
 const FONT_FAMILY = '"Geist Mono", ui-monospace, monospace';
 const BASE_FONT = 11.5;
 const BASE_BOX_H = 38;
@@ -187,16 +187,28 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   let selected: string | null = options.selected ?? null;
   let sidebarOpen = options.sidebarOpen ?? false;
   let overviewRatio = 1;
-  const focusSet = () => {
-    const related = new Set<string>();
-    const add = (id: string | null) => {
-      if (!id || !graph.hasNode(id)) return;
-      related.add(id);
-      for (const neighbor of graph.neighbors(id)) related.add(neighbor);
-    };
-    add(selected);
-    add(hovered);
-    return related;
+  let componentCache: { id: string; nodes: Set<string> } | null = null;
+  const selectedComponent = () => {
+    if (!selected || !graph.hasNode(selected)) return null;
+    if (componentCache?.id === selected) return componentCache.nodes;
+    const edges: { source: string; target: string }[] = [];
+    graph.forEachEdge((_edge, _attr, source, target) => {
+      edges.push({ source, target });
+    });
+    const nodes = connectedComponent(graph.nodes(), edges, selected);
+    componentCache = { id: selected, nodes };
+    return nodes;
+  };
+  const inComponent = (id: string) => {
+    const component = selectedComponent();
+    return !component || component.has(id);
+  };
+  const oneHop = (id: string | null) => {
+    const ids = new Set<string>();
+    if (!id || !graph.hasNode(id)) return ids;
+    ids.add(id);
+    for (const neighbor of graph.neighbors(id)) ids.add(neighbor);
+    return ids;
   };
 
   const renderer = new Sigma(graph, container, {
@@ -218,29 +230,28 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     labelFont: "Geist Mono, ui-monospace, monospace",
     defaultDrawNodeHover: () => {},
     nodeReducer: (id, attr) => {
-      const related = focusSet();
-      const dim = Boolean(selected && related.size > 0 && !related.has(id));
+      const outside = Boolean(selected && !inComponent(id));
+      const showCircle = huge;
       return {
         ...attr,
-        hidden: attr.kind === "work" || !huge,
+        hidden: outside || attr.kind === "work" || !showCircle,
         type: "circle",
-        color: dim ? DIM_NODE : attr.color,
+        color: attr.color,
         label: null,
         forceLabel: false,
       };
     },
     edgeReducer: (edge, attr) => {
-      const related = focusSet();
       const source = graph.source(edge);
       const target = graph.target(edge);
+      const outside = Boolean(selected && (!inComponent(source) || !inComponent(target)));
       const lit = Boolean(selected && (source === selected || target === selected));
-      const dim = Boolean(selected && related.size > 0 && !lit);
       return {
         ...attr,
-        hidden: !huge,
+        hidden: outside || (!huge && !selected),
         type: "line",
-        size: lit ? 1.4 : huge ? 0.8 : 1.15,
-        color: dim ? "rgba(30, 18, 8, 0.10)" : lit || !huge ? EDGE : EDGE_SOFT,
+        size: lit ? 1.4 : huge || selected ? 0.9 : 1.15,
+        color: lit || (!huge && !selected) ? EDGE : selected ? EDGE : EDGE_SOFT,
       };
     },
   });
@@ -725,10 +736,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     context.clearRect(0, 0, width, height);
     boxes.length = 0;
 
-    const related = focusSet();
-    const dimmed = (id: string) => Boolean(selected && related.size > 0 && !related.has(id));
-
-    if (!huge) {
+    if (!huge && !selected) {
       context.lineWidth = 1.15;
       context.strokeStyle = EDGE;
       graph.forEachEdge((_edge, _attr, source, target) => {
@@ -736,29 +744,29 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         const to = graph.getNodeAttributes(target);
         const a = renderer.graphToViewport({ x: from.x, y: from.y });
         const b = renderer.graphToViewport({ x: to.x, y: to.y });
-        const lit = Boolean(selected && (source === selected || target === selected));
-        context.globalAlpha = selected && !lit ? 0.22 : 1;
         context.beginPath();
         context.moveTo(a.x, a.y);
         context.lineTo(b.x, b.y);
         context.stroke();
-        context.globalAlpha = 1;
       });
     }
     const zoomedIn = camera.ratio < overviewRatio * 0.62;
     const labeled = new Set<string>();
+    const focusCards = oneHop(selected);
     const addCards = (id: string | null) => {
-      if (!id || !graph.hasNode(id)) return;
+      if (!id || !graph.hasNode(id) || !inComponent(id)) return;
       if (graph.getNodeAttribute(id, "kind") !== "work") labeled.add(id);
       for (const neighbor of graph.neighbors(id)) {
-        if (graph.getNodeAttribute(neighbor, "kind") !== "work") labeled.add(neighbor);
+        if (inComponent(neighbor) && graph.getNodeAttribute(neighbor, "kind") !== "work") labeled.add(neighbor);
       }
     };
-    addCards(selected);
-    addCards(hovered);
+    for (const id of focusCards) {
+      if (graph.getNodeAttribute(id, "kind") !== "work") labeled.add(id);
+    }
+    if (hovered && inComponent(hovered)) addCards(hovered);
     const makers = graph
       .nodes()
-      .filter((id) => graph.getNodeAttribute(id, "kind") !== "work")
+      .filter((id) => graph.getNodeAttribute(id, "kind") !== "work" && inComponent(id))
       .sort((a, b) => (degreeOf.get(b) ?? 0) - (degreeOf.get(a) ?? 0) || a.localeCompare(b));
     const placed: Box[] = [];
     const overlaps = (box: Box) =>
@@ -807,17 +815,14 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       }
     }
 
-    const ids = graph.nodes();
+    const ids = graph.nodes().filter((id) => inComponent(id));
+    const cardBoxes: Box[] = [];
     for (const id of ids) {
       const attr = graph.getNodeAttributes(id);
       if (attr.kind === "work" || !labeled.has(id)) continue;
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       const widthPx = cardWidth(attr.label);
-      const isSelected = id === selected;
-      context.globalAlpha = dimmed(id) ? 0.38 : 1;
-      drawLabel(context, center, widthPx, attr.label, attr.category, isSelected, id === hovered && !isSelected, labelScale);
-      context.globalAlpha = 1;
-      boxes.push({
+      cardBoxes.push({
         id,
         left: center.x - widthPx / 2,
         top: center.y - cardBox().boxH / 2,
@@ -825,20 +830,55 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         height: cardBox().boxH,
       });
     }
+    const selectedBox = selected ? cardBoxes.find((box) => box.id === selected) : undefined;
+    if (selectedBox) {
+      for (const box of cardBoxes) {
+        if (box.id === selectedBox.id) continue;
+        const overlapX = Math.min(box.left + box.width, selectedBox.left + selectedBox.width) - Math.max(box.left, selectedBox.left);
+        const overlapY = Math.min(box.top + box.height, selectedBox.top + selectedBox.height) - Math.max(box.top, selectedBox.top);
+        if (overlapX <= 0 || overlapY <= 0) continue;
+        const boxCx = box.left + box.width / 2;
+        const selectedCx = selectedBox.left + selectedBox.width / 2;
+        const shiftX = overlapX + 10;
+        box.left += boxCx >= selectedCx ? shiftX : -shiftX;
+        const stillOverlapX = Math.min(box.left + box.width, selectedBox.left + selectedBox.width) - Math.max(box.left, selectedBox.left);
+        const stillOverlapY = Math.min(box.top + box.height, selectedBox.top + selectedBox.height) - Math.max(box.top, selectedBox.top);
+        if (stillOverlapX > 0 && stillOverlapY > 0) {
+          const boxCy = box.top + box.height / 2;
+          const selectedCy = selectedBox.top + selectedBox.height / 2;
+          const shiftY = stillOverlapY + 10;
+          box.top += boxCy >= selectedCy ? shiftY : -shiftY;
+        }
+      }
+    }
+    const drawOrder = [...cardBoxes].sort((a, b) => Number(a.id === selected) - Number(b.id === selected));
+    for (const box of drawOrder) {
+      const attr = graph.getNodeAttributes(box.id);
+      const isSelected = box.id === selected;
+      drawLabel(
+        context,
+        { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+        box.width,
+        attr.label,
+        attr.category,
+        isSelected,
+        box.id === hovered && !isSelected,
+        labelScale,
+      );
+      boxes.push(box);
+    }
 
     for (const id of ids) {
       const attr = graph.getNodeAttributes(id);
       if (attr.kind !== "work") continue;
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-      context.globalAlpha = dimmed(id) ? 0.38 : 1;
       context.fillStyle = categoryColor(attr.category);
       context.beginPath();
       context.arc(center.x, center.y, WORK_RADIUS, 0, Math.PI * 2);
       context.fill();
-      context.globalAlpha = 1;
     }
 
-    if (hovered && graph.hasNode(hovered) && !drag.id) {
+    if (hovered && graph.hasNode(hovered) && inComponent(hovered) && !drag.id) {
       const attr = graph.getNodeAttributes(hovered);
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       if (attr.kind === "work") {
@@ -861,6 +901,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     let found: string | null = null;
     let best = Infinity;
     graph.forEachNode((id, attr) => {
+      if (!inComponent(id)) return;
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       const radius = attr.kind === "work" ? WORK_RADIUS + 4 : Math.max(8, attr.size + 3);
       const distance = Math.hypot(x - center.x, y - center.y);
@@ -956,6 +997,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   });
 
   renderer.on("downNode", ({ node, event }) => {
+    if (!inComponent(node)) return;
     event.preventSigmaDefault();
     press = { id: node, x: event.x, y: event.y };
   });
@@ -989,12 +1031,15 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       selected = press.id;
       const id = press.id;
       press = null;
+      componentCache = null;
       renderer.refresh();
       options.onSelect?.(id);
       return;
     }
     if (backgroundPress && Math.hypot(event.x - backgroundPress.x, event.y - backgroundPress.y) < 4) {
       selected = null;
+      hovered = null;
+      componentCache = null;
       renderer.refresh();
       options.onClear?.();
     }
@@ -1034,18 +1079,24 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     zoomIn: () => camera.animatedZoom({ duration: 200 }),
     zoomOut: () => camera.animatedUnzoom({ duration: 200 }),
     fit: () => {
-      selected = selected;
+      selected = null;
+      hovered = null;
+      componentCache = null;
+      renderer.refresh();
       settleView();
+      options.onClear?.();
     },
     select: (id: string) => {
       if (!graph.hasNode(id)) return;
       selected = id;
+      componentCache = null;
       renderer.refresh();
       frameIds(neighborhoodOf(id));
     },
     clear: () => {
       selected = null;
       hovered = null;
+      componentCache = null;
       renderer.refresh();
       settleView();
     },
