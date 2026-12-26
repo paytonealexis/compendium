@@ -394,35 +394,6 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       { x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y), ratio: 1 },
       { duration: 420 },
     );
-    window.setTimeout(() => {
-      if (stopped || !selected) return;
-      for (let pass = 0; pass < 6; pass++) {
-        const cards = neighborhoodOf(selected)
-          .filter((id) => graph.hasNode(id) && graph.getNodeAttribute(id, "kind") !== "work")
-          .map((id) => {
-            const attr = graph.getNodeAttributes(id);
-            const point = renderer.graphToViewport({ x: attr.x, y: attr.y });
-            return { point, width: cardWidth(attr.label), height: cardBox().boxH };
-          });
-        let overlap = false;
-        for (let i = 0; i < cards.length && !overlap; i++) {
-          for (let j = i + 1; j < cards.length; j++) {
-            const a = cards[i];
-            const b = cards[j];
-            if (
-              Math.abs(a.point.x - b.point.x) < (a.width + b.width) / 2 + 6 &&
-              Math.abs(a.point.y - b.point.y) < (a.height + b.height) / 2 + 6
-            ) {
-              overlap = true;
-              break;
-            }
-          }
-        }
-        if (!overlap) break;
-        camera.setState({ ratio: Math.max(0.02, camera.ratio * 0.86) });
-        renderer.refresh();
-      }
-    }, 460);
   };
 
   const neighborhoodOf = (id: string) => {
