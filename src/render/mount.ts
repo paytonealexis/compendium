@@ -275,8 +275,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
 
   const renderer = new Sigma(graph, container, {
     allowInvalidContainer: true,
-    autoRescale: !focused,
-    autoCenter: !focused,
+    autoRescale: true,
+    autoCenter: true,
     renderLabels: false,
     enableEdgeEvents: false,
     enableCameraRotation: false,
@@ -1132,7 +1132,9 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     container.dataset.focusxy = focusPoint ? `${focusPoint.x.toFixed(1)},${focusPoint.y.toFixed(1)}` : "";
     container.dataset.hop2 = String(graph.nodes().filter((id) => hopOf(id) === 2).length);
     container.dataset.frame = selected ? String(neighborhoodOf(selected).length) : "";
+    const boxed = renderer.getCustomBBox();
     container.dataset.camera = camera.ratio.toFixed(3);
+    container.dataset.bbox = boxed ? `${boxed.x[0].toFixed(0)}:${boxed.x[1].toFixed(0)}` : "none";
     if (selected && graph.hasNode(selected)) {
       const hop2 = graph.nodes().find((id) => hopOf(id) === 2);
       if (hop2) {
