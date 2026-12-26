@@ -460,13 +460,6 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     }
     if (!Number.isFinite(minX) || !graph.hasNode(focusId)) return;
     const hasOuterRing = Boolean(selected && graph.nodes().some((id) => hopOf(id) >= 2));
-    if (selected && hasOuterRing) {
-      const margin = 36;
-      minX -= margin;
-      maxX += margin;
-      minY -= margin;
-      maxY += margin;
-    }
     const pad = selected ? (hasOuterRing ? 1.16 : 1.1) : 1.35;
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
@@ -540,8 +533,9 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const frameNeighborhoodOf = (id: string) => {
     const inner = neighborhoodOf(id);
     if (!selected) return inner;
+    const ring1 = inner.filter((nodeId) => hopOf(nodeId) === 1);
     const hop2 = graph.nodes().filter((nodeId) => hopOf(nodeId) === 2);
-    return hop2.length > 0 && hop2.length <= 16 ? [...inner, ...hop2] : inner;
+    return ring1.length <= 2 && hop2.length > 0 ? [...inner, ...hop2] : inner;
   };
 
   const panToSafe = () => {
