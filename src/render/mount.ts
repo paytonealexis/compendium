@@ -1127,6 +1127,11 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     settled = true;
     settleView();
     if (selected) later(60, () => frameIds(neighborhoodOf(selected!)));
+    const focusPoint = selected && graph.hasNode(selected) ? graph.getNodeAttributes(selected) : null;
+    container.dataset.layout = focusedLayout ? "rings" : Object.keys(saved).length > 0 ? "saved" : "seed";
+    container.dataset.focusxy = focusPoint ? `${focusPoint.x.toFixed(1)},${focusPoint.y.toFixed(1)}` : "";
+    container.dataset.hop2 = String(graph.nodes().filter((id) => hopOf(id) === 2).length);
+    container.dataset.camera = camera.ratio.toFixed(3);
     options.onSettled?.();
   };
   if (animate) {
@@ -1149,6 +1154,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         return;
       }
       animating = false;
+      graph.forEachNode((id) => {
+        const to = targets[id];
+        if (!to) return;
+        graph.setNodeAttribute(id, "x", to.x);
+        graph.setNodeAttribute(id, "y", to.y);
+      });
       finishSettle();
     };
     window.requestAnimationFrame(tick);
