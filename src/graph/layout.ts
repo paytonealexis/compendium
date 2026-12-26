@@ -341,7 +341,7 @@ export function layoutFocusRadial(
   const innerSpan = (bands[0] ?? []).reduce((sum, card) => sum + card.width + 22, selectedCard.width);
   const rx = Math.max(168, innerSpan / (Math.PI * 2) * 1.22, widest * 0.72 + bandSize * 16);
   const ry = Math.max(108, rx * 0.64, tallest * 1.8 + bandSize * 10);
-  const bandGap = Math.max(tallest + 36, 78);
+  const bandGap = Math.max(tallest + 52, 96);
   bands.forEach((band, bandIndex) => {
     const scale = 1 + bandIndex * (bandGap / Math.max(rx, 1));
     band.forEach((card, index) => {
