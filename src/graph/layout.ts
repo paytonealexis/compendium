@@ -1,5 +1,7 @@
+import Graph from "graphology";
+import forceAtlas2 from "graphology-layout-forceatlas2";
+import { coarsenCommunities, communityGroups, louvainCommunities } from "./community";
 import { connectedComponent } from "./component";
-import { labelCommunities } from "./community";
 
 export type Point = { x: number; y: number };
 export type Box = { minX: number; maxX: number; minY: number; maxY: number };
@@ -48,85 +50,275 @@ function overlaps(a: Box, b: Box, padding: number): boolean {
   return a.minX - padding < b.maxX && a.maxX + padding > b.minX && a.minY - padding < b.maxY && a.maxY + padding > b.minY;
 }
 
-/** Seed the giant component by community, and keep satellites in compact local webs. */
-export function seedClusterPositions(
-  nodeIds: string[],
-  edges: { source: string; target: string }[],
-  familyOf: (id: string) => string = () => "",
-): Record<string, Point> {
-  const positions: Record<string, Point> = {};
-  const groups = connectedGroups(nodeIds, edges);
-  const main = groups[0] ?? [];
-  const communities = labelCommunities(main, edges);
-  const buckets = new Map<string, string[]>();
-  for (const id of main) {
-    const family = familyOf(id);
-    const label = family || communities.get(id) || id;
-    const list = buckets.get(label) ?? [];
-    list.push(id);
-    buckets.set(label, list);
+function centerOf(ids: string[], positions: Record<string, Point>): Point {
+  let x = 0;
+  let y = 0;
+  let count = 0;
+  for (const id of ids) {
+    const point = positions[id];
+    if (!point) continue;
+    x += point.x;
+    y += point.y;
+    count += 1;
   }
-  const ordered = [...buckets.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
-  const ring = Math.max(28, Math.sqrt(main.length) * 6.5);
-  ordered.forEach(([label, members], index) => {
-    const angle = (Math.PI * 2 * index) / Math.max(ordered.length, 1) - Math.PI / 2;
-    const cx = Math.cos(angle) * ring;
-    const cy = Math.sin(angle) * ring;
-    const spread = Math.max(4.5, Math.sqrt(members.length) * 2.4);
-    members.forEach((id) => {
-      const jitterA = hashUnit(`${id}:a`) * Math.PI * 2;
-      const jitterR = spread * (0.18 + hashUnit(`${id}:r`) * 0.82);
-      positions[id] = { x: cx + Math.cos(jitterA) * jitterR, y: cy + Math.sin(jitterA) * jitterR };
-    });
-    void label;
-  });
+  return count === 0 ? { x: 0, y: 0 } : { x: x / count, y: y / count };
+}
 
-  groups.slice(1).forEach((group, groupIndex) => {
-    const spread = Math.max(2.2, Math.sqrt(group.length) * 1.6);
-    group.forEach((id, index) => {
-      const angle = (Math.PI * 2 * index) / Math.max(group.length, 1) + hashUnit(`${id}:sat`) * 0.2;
-      const radius = group.length === 1 ? 0 : spread * (0.55 + hashUnit(`${id}:sr`) * 0.45);
-      positions[id] = {
-        x: Math.cos(angle) * radius + groupIndex * 0.01,
-        y: Math.sin(angle) * radius,
-      };
-    });
+function radiusOf(ids: string[], positions: Record<string, Point>): number {
+  const center = centerOf(ids, positions);
+  let radius = 2;
+  for (const id of ids) {
+    const point = positions[id];
+    if (!point) continue;
+    radius = Math.max(radius, Math.hypot(point.x - center.x, point.y - center.y));
+  }
+  return radius;
+}
+
+function layoutLocal(ids: string[], edges: { source: string; target: string }[], spread: number): Record<string, Point> {
+  const positions: Record<string, Point> = {};
+  if (ids.length === 0) return positions;
+  if (ids.length === 1) {
+    positions[ids[0]] = { x: 0, y: 0 };
+    return positions;
+  }
+  const graph = new Graph({ type: "undirected", multi: false });
+  ids.forEach((id, index) => {
+    const angle = (Math.PI * 2 * index) / ids.length + hashUnit(`${id}:seed`) * 0.3;
+    const radius = spread * (0.25 + hashUnit(`${id}:rad`) * 0.75);
+    graph.addNode(id, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
   });
+  const kept = new Set(ids);
+  for (const edge of edges) {
+    if (!kept.has(edge.source) || !kept.has(edge.target) || edge.source === edge.target) continue;
+    if (!graph.hasEdge(edge.source, edge.target)) graph.addEdge(edge.source, edge.target);
+  }
+  forceAtlas2.assign(graph, {
+    iterations: Math.min(120, 40 + ids.length),
+    settings: {
+      linLogMode: true,
+      outboundAttractionDistribution: true,
+      adjustSizes: false,
+      gravity: 0.8,
+      scalingRatio: 6,
+      strongGravityMode: false,
+      barnesHutOptimize: ids.length > 40,
+      slowDown: 2,
+    },
+  });
+  graph.forEachNode((id, attr) => {
+    positions[id] = { x: attr.x as number, y: attr.y as number };
+  });
+  const center = centerOf(ids, positions);
+  for (const id of ids) {
+    positions[id] = { x: positions[id].x - center.x, y: positions[id].y - center.y };
+  }
   return positions;
 }
 
-/** Place the giant web at the center and pack every satellite on spaced outer rings. */
+function separateCenters(
+  groups: string[][],
+  centers: Point[],
+  radii: number[],
+  padding: number,
+): Point[] {
+  const next = centers.map((point) => ({ ...point }));
+  for (let pass = 0; pass < 80; pass++) {
+    let moved = false;
+    for (let i = 0; i < next.length; i++) {
+      for (let j = i + 1; j < next.length; j++) {
+        const dx = next[j].x - next[i].x;
+        const dy = next[j].y - next[i].y;
+        const dist = Math.hypot(dx, dy) || 0.001;
+        const min = radii[i] + radii[j] + padding;
+        if (dist >= min) continue;
+        const push = (min - dist) / 2;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        next[i] = { x: next[i].x - ux * push, y: next[i].y - uy * push };
+        next[j] = { x: next[j].x + ux * push, y: next[j].y + uy * push };
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  void groups;
+  return next;
+}
+
+function layoutMeta(groups: string[][], edges: { source: string; target: string }[], labels: Map<string, string>): Point[] {
+  if (groups.length === 0) return [];
+  if (groups.length === 1) return [{ x: 0, y: 0 }];
+  const graph = new Graph({ type: "undirected", multi: false });
+  groups.forEach((_group, index) => {
+    const angle = (Math.PI * 2 * index) / groups.length - Math.PI / 2;
+    graph.addNode(String(index), {
+      x: Math.cos(angle) * (40 + groups.length * 6),
+      y: Math.sin(angle) * (40 + groups.length * 6),
+    });
+  });
+  const indexOf = new Map(groups.map((group, index) => [labels.get(group[0]) ?? String(index), index]));
+  const weights = new Map<string, number>();
+  for (const edge of edges) {
+    const a = labels.get(edge.source);
+    const b = labels.get(edge.target);
+    if (!a || !b || a === b) continue;
+    const ia = indexOf.get(a);
+    const ib = indexOf.get(b);
+    if (ia == null || ib == null) continue;
+    const key = ia < ib ? `${ia}|${ib}` : `${ib}|${ia}`;
+    weights.set(key, (weights.get(key) ?? 0) + 1);
+  }
+  for (const [key, weight] of weights) {
+    const [a, b] = key.split("|");
+    if (!graph.hasEdge(a, b)) graph.addEdge(a, b, { weight });
+  }
+  forceAtlas2.assign(graph, {
+    iterations: 80,
+    settings: {
+      linLogMode: true,
+      gravity: 0.05,
+      scalingRatio: 28,
+      strongGravityMode: false,
+      outboundAttractionDistribution: true,
+      barnesHutOptimize: false,
+    },
+  });
+  return groups.map((_, index) => {
+    const attr = graph.getNodeAttributes(String(index));
+    return { x: attr.x as number, y: attr.y as number };
+  });
+}
+
+/** Lay out connection communities far apart, then park satellites in an open archipelago. */
+export function layoutConnectionGraph(
+  nodeIds: string[],
+  edges: { source: string; target: string }[],
+): { positions: Record<string, Point>; communities: Map<string, string> } {
+  const positions: Record<string, Point> = {};
+  const communities = new Map<string, string>();
+  const groups = connectedGroups(nodeIds, edges);
+  const main = groups[0] ?? [];
+  const mainSet = new Set(main);
+  const mainEdges = edges.filter((edge) => mainSet.has(edge.source) && mainSet.has(edge.target));
+  const labels = coarsenCommunities(main, mainEdges, louvainCommunities(main, mainEdges));
+  for (const [id, label] of labels) communities.set(id, label);
+  const clusters = communityGroups(labels);
+
+  const local = clusters.map((cluster) => layoutLocal(cluster, mainEdges, Math.max(6, Math.sqrt(cluster.length) * 2.2)));
+  const radii = clusters.map((cluster, index) => radiusOf(cluster, local[index]) + 4);
+  let centers = layoutMeta(clusters, mainEdges, labels);
+  const scale = Math.max(3.4, 90 / Math.max(...centers.map((point) => Math.hypot(point.x, point.y)), 1));
+  centers = centers.map((point) => ({ x: point.x * scale, y: point.y * scale }));
+  centers = separateCenters(clusters, centers, radii, 42);
+
+  clusters.forEach((cluster, index) => {
+    for (const id of cluster) {
+      const point = local[index][id] ?? { x: 0, y: 0 };
+      positions[id] = { x: point.x + centers[index].x, y: point.y + centers[index].y };
+    }
+  });
+
+  const mainBox = boundsOf(main, positions);
+  const mainRadius = Math.max(mainBox.maxX - mainBox.minX, mainBox.maxY - mainBox.minY) / 2;
+  const satellites = groups.slice(1).sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
+  const placed: Box[] = [mainBox];
+  satellites.forEach((group, index) => {
+    const localPos = layoutLocal(group, edges, Math.max(3, Math.sqrt(group.length) * 1.8));
+    const width = Math.max(boundsOf(group, localPos).maxX - boundsOf(group, localPos).minX, 3);
+    const height = Math.max(boundsOf(group, localPos).maxY - boundsOf(group, localPos).minY, 3);
+    const prominent = group.length >= 10;
+    let radius = mainRadius + (prominent ? 36 : 78) + Math.max(width, height);
+    let chosen: Point | null = null;
+    for (let ring = 0; ring < 60 && !chosen; ring++) {
+      const steps = Math.max(12, Math.round((Math.PI * 2 * radius) / Math.max(width, height, 10)));
+      for (let step = 0; step < steps; step++) {
+        const angle = (Math.PI * 2 * (step + (index % 5) * 0.13)) / steps - Math.PI / 2;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        const candidate: Box = {
+          minX: x - width / 2,
+          maxX: x + width / 2,
+          minY: y - height / 2,
+          maxY: y + height / 2,
+        };
+        if (placed.some((other) => overlaps(candidate, other, prominent ? 28 : 36))) continue;
+        chosen = { x, y };
+        placed.push(candidate);
+        break;
+      }
+      radius += Math.max(width, height) + 28;
+    }
+    const target = chosen ?? { x: radius, y: 0 };
+    for (const id of group) {
+      const point = localPos[id] ?? { x: 0, y: 0 };
+      positions[id] = { x: point.x + target.x, y: point.y + target.y };
+      communities.set(id, `sat:${group[0]}`);
+    }
+  });
+
+  return { positions, communities };
+}
+
+/** Seed positions from connection communities. Category is unused. */
+export function seedClusterPositions(
+  nodeIds: string[],
+  edges: { source: string; target: string }[],
+): Record<string, Point> {
+  return layoutConnectionGraph(nodeIds, edges).positions;
+}
+
+/** Re-space already laid-out communities so their disks stay apart after a short polish. */
+export function spaceCommunities(
+  communities: Map<string, string>,
+  positions: Record<string, Point>,
+  padding = 42,
+): Record<string, Point> {
+  const groups = communityGroups(communities).filter((group) => group.some((id) => positions[id]));
+  if (groups.length < 2) return positions;
+  const next = { ...positions };
+  const centers = groups.map((group) => centerOf(group, next));
+  const radii = groups.map((group) => radiusOf(group, next));
+  const spaced = separateCenters(groups, centers, radii, padding);
+  groups.forEach((group, index) => {
+    const dx = spaced[index].x - centers[index].x;
+    const dy = spaced[index].y - centers[index].y;
+    for (const id of group) {
+      const point = next[id];
+      if (!point) continue;
+      next[id] = { x: point.x + dx, y: point.y + dy };
+    }
+  });
+  return next;
+}
+
 export function packSatelliteComponents(
   groups: string[][],
   positions: Record<string, Point>,
-  padding = 18,
+  padding = 28,
 ): Record<string, Point> {
   if (groups.length < 2) return positions;
   const next = { ...positions };
   const main = groups[0];
   const mainBox = boundsOf(main, next);
-  const cx = (mainBox.minX + mainBox.maxX) / 2;
-  const cy = (mainBox.minY + mainBox.maxY) / 2;
-  for (const id of main) {
-    const point = next[id];
-    if (!point) continue;
-    next[id] = { x: point.x - cx, y: point.y - cy };
-  }
-  const placed: Box[] = [boundsOf(main, next)];
+  const placed: Box[] = [mainBox];
   const satellites = groups.slice(1).sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
-
   satellites.forEach((group, index) => {
     const box = boundsOf(group, next);
     const gx = (box.minX + box.maxX) / 2;
     const gy = (box.minY + box.maxY) / 2;
     const width = Math.max(box.maxX - box.minX, 2);
     const height = Math.max(box.maxY - box.minY, 2);
-    let radius = Math.max(mainBox.maxX - mainBox.minX, mainBox.maxY - mainBox.minY) * 0.62 + padding + Math.max(width, height);
+    const prominent = group.length >= 10;
+    let radius =
+      Math.max(mainBox.maxX - mainBox.minX, mainBox.maxY - mainBox.minY) * 0.58 +
+      (prominent ? 40 : 86) +
+      Math.max(width, height);
     let chosen: Point | null = null;
-    for (let ring = 0; ring < 48 && !chosen; ring++) {
-      const steps = Math.max(10, Math.round((Math.PI * 2 * radius) / Math.max(width, height, 8)));
+    for (let ring = 0; ring < 60 && !chosen; ring++) {
+      const steps = Math.max(12, Math.round((Math.PI * 2 * radius) / Math.max(width, height, 10)));
       for (let step = 0; step < steps; step++) {
-        const angle = (Math.PI * 2 * (step + (index % 3) * 0.17)) / steps - Math.PI / 2;
+        const angle = (Math.PI * 2 * (step + (index % 5) * 0.13)) / steps - Math.PI / 2;
         const x = Math.cos(angle) * radius;
         const y = Math.sin(angle) * radius;
         const candidate: Box = {

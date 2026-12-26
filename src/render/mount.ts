@@ -5,19 +5,19 @@ import Sigma from "sigma";
 import { NodeCircleProgram } from "sigma/rendering";
 import {
   categoryColor,
-  categoryFamily,
   categoryHover,
   categoryLabel,
   categorySelectedText,
 } from "../graph/categories";
 import { connectedComponent } from "../graph/component";
-import { connectedGroups, packSatelliteComponents, seedClusterPositions } from "../graph/layout";
+import { coarsenCommunities, louvainCommunities } from "../graph/community";
+import { connectedGroups, layoutConnectionGraph, packSatelliteComponents, spaceCommunities } from "../graph/layout";
 import type { GraphResponse, NodeKind } from "../graph/types";
 
 const CARD = "#FCFBFA";
 const INK = "#1E1208";
 const EDGE = "#1E1208";
-const EDGE_SOFT = "rgba(30, 18, 8, 0.36)";
+const EDGE_SOFT = "rgba(30, 18, 8, 0.32)";
 const EDGE_FAR = "rgba(30, 18, 8, 0.16)";
 const FONT_FAMILY = '"Geist Mono", ui-monospace, monospace';
 const BASE_FONT = 11.5;
@@ -182,10 +182,9 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const seededEdges = data.edges
     .filter((edge) => graph.hasNode(edge.source) && graph.hasNode(edge.target))
     .map((edge) => ({ source: edge.source, target: edge.target }));
-  const seeded =
-    Object.keys(saved).length === 0
-      ? seedClusterPositions(graph.nodes(), seededEdges, (id) => categoryFamily(graph.getNodeAttribute(id, "category")) ?? "")
-      : {};
+  const laid = Object.keys(saved).length === 0 ? layoutConnectionGraph(graph.nodes(), seededEdges) : null;
+  const seeded = laid?.positions ?? {};
+  let communityOf = laid?.communities ?? new Map<string, string>();
   graph.forEachNode((id) => {
     const kept = saved[id];
     const start = kept ?? seeded[id];
@@ -199,7 +198,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       graph.setNodeAttribute(id, "y", Math.sin(angle) * radius);
     }
     const degree = degreeOf.get(id) ?? 1;
-    const size = graph.getNodeAttribute(id, "kind") === "work" ? 4 : 3 + 3.5 * Math.sqrt(degree / maxDegree);
+    const size = graph.getNodeAttribute(id, "kind") === "work" ? 4 : 2.5 + 3 * Math.sqrt(degree / maxDegree);
     graph.setNodeAttribute(id, "size", size);
   });
   for (const edge of data.edges) {
@@ -542,11 +541,21 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     });
     const makers = graph.nodes().filter((id) => graph.getNodeAttribute(id, "kind") !== "work");
     const groups = connectedGroups(makers, edges);
+    if (communityOf.size === 0 && groups[0]) {
+      const main = groups[0];
+      const mainSet = new Set(main);
+      communityOf = coarsenCommunities(
+        main,
+        edges.filter((edge) => mainSet.has(edge.source) && mainSet.has(edge.target)),
+        louvainCommunities(main, edges),
+      );
+    }
     const positions: Record<string, { x: number; y: number }> = {};
     graph.forEachNode((id, attr) => {
       positions[id] = { x: attr.x, y: attr.y };
     });
-    const packed = packSatelliteComponents(groups, positions, 22);
+    const spaced = spaceCommunities(communityOf, positions, 46);
+    const packed = packSatelliteComponents(groups, spaced, 34);
     for (const [id, point] of Object.entries(packed)) {
       if (!graph.hasNode(id)) continue;
       graph.setNodeAttribute(id, "x", point.x);
@@ -786,9 +795,19 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         }
       }
       if (huge && !zoomedIn) {
+        const byCommunity = new Map<string, string[]>();
         for (const id of makers) {
+          const key = communityOf.get(id) ?? id;
+          const list = byCommunity.get(key) ?? [];
+          list.push(id);
+          byCommunity.set(key, list);
+        }
+        const hubs = [...byCommunity.values()]
+          .map((ids) => [...ids].sort((a, b) => (degreeOf.get(b) ?? 0) - (degreeOf.get(a) ?? 0) || a.localeCompare(b))[0])
+          .filter((id): id is string => Boolean(id))
+          .sort((a, b) => (degreeOf.get(b) ?? 0) - (degreeOf.get(a) ?? 0) || a.localeCompare(b));
+        for (const id of hubs) {
           if (labeled.has(id)) continue;
-          if ((degreeOf.get(id) ?? 0) < Math.max(4, maxDegree * 0.35) && labeled.size > 10) continue;
           const attr = graph.getNodeAttributes(id);
           const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
           const widthPx = cardWidth(attr.label);
@@ -802,7 +821,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
           if (overlaps(box)) continue;
           labeled.add(id);
           placed.push(box);
-          if (labeled.size >= 12) break;
+          if (labeled.size >= 14) break;
         }
       }
     }
@@ -907,9 +926,9 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
 
   const layout = new FA2Layout(graph, {
     settings: {
-      gravity: huge ? 0.05 : 0.8,
-      scalingRatio: huge ? 18 : 28,
-      slowDown: huge ? 5 : 6,
+      gravity: huge ? 0.01 : 0.8,
+      scalingRatio: huge ? 24 : 28,
+      slowDown: huge ? 8 : 6,
       barnesHutOptimize: huge,
       strongGravityMode: false,
       linLogMode: huge,
@@ -1041,7 +1060,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const fresh = !options.positions;
   if (fresh) {
     layout.start();
-    later(huge ? 4800 : RUN_MS, () => {
+    later(huge ? 1400 : RUN_MS, () => {
       if (drag.id) return;
       layout.stop();
       later(80, () => {
