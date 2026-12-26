@@ -245,31 +245,80 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     return { x: [minX, maxX], y: [minY, maxY] };
   };
 
-  const labelPadding = (): number => {
-    const scratch = document.createElement("canvas").getContext("2d");
-    let inset = box.boxH / 2;
-    if (!scratch) return Math.ceil(inset + 36);
-    graph.forEachNode((_id, attr) => {
-      if (attr.kind === "work") {
-        inset = Math.max(inset, 10);
-        return;
-      }
-      inset = Math.max(inset, boxWidth(scratch, attr.label, 1) / 2, box.boxH / 2);
-    });
-    return Math.ceil(inset + 36);
-  };
-
   const fit = () => {
-    renderer.setSetting("stagePadding", Math.max(labelPadding(), sidebarOpen ? 120 : 108));
+    renderer.resize();
+    const { width, height } = renderer.getDimensions();
+    if (width < 2 || height < 2 || !context) return;
+
+    const safe = {
+      left: sidebarOpen ? 412 : 28,
+      right: width - 64,
+      top: 88,
+      bottom: height - 168,
+    };
+    const safeW = Math.max(120, safe.right - safe.left);
+    const safeH = Math.max(120, safe.bottom - safe.top);
+
+    renderer.setCustomBBox(null);
+    renderer.setSetting("stagePadding", 24);
+    camera.setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    renderer.refresh();
+
+    const ratio = Math.max(renderer.getGraphToViewportRatio(), 0.0001);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+      graph.forEachNode((_id, attr) => {
+        const halfW = (attr.kind === "work" ? 10 : boxWidth(context, attr.label, 1) / 2) / ratio;
+      const halfH = (attr.kind === "work" ? 10 : box.boxH / 2) / ratio;
+      minX = Math.min(minX, attr.x - halfW);
+      maxX = Math.max(maxX, attr.x + halfW);
+      minY = Math.min(minY, attr.y - halfH);
+      maxY = Math.max(maxY, attr.y + halfH);
+    });
+    if (!Number.isFinite(minX)) return;
+
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    let halfW = Math.max((maxX - minX) / 2, 0.2);
+    let halfH = Math.max((maxY - minY) / 2, 0.2);
     if (graph.order <= 6) {
-      const extent = extentOf();
-      const span = Math.max(extent.x[1] - extent.x[0], extent.y[1] - extent.y[0], 0.8);
-      const half = Math.max(span * 1.8, 1.6);
-      const cx = (extent.x[0] + extent.x[1]) / 2;
-      const cy = (extent.y[0] + extent.y[1]) / 2;
-      renderer.setCustomBBox({ x: [cx - half, cx + half], y: [cy - half, cy + half] });
+      halfW = Math.max(halfW, halfH, 1.1) * 1.8;
+      halfH = halfW;
     }
-    renderer.getCamera().setState({ x: sidebarOpen ? 0.38 : 0.5, y: 0.46, ratio: 1, angle: 0 });
+    renderer.setCustomBBox({ x: [cx - halfW, cx + halfW], y: [cy - halfH, cy + halfH] });
+    camera.setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    renderer.refresh();
+
+    const viewBounds = () => {
+      let left = Infinity;
+      let right = -Infinity;
+      let top = Infinity;
+      let bottom = -Infinity;
+      graph.forEachNode((_id, attr) => {
+        const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+        const halfWidth = attr.kind === "work" ? 10 : boxWidth(context, attr.label, 1) / 2;
+        const halfHeight = attr.kind === "work" ? 10 : box.boxH / 2;
+        left = Math.min(left, center.x - halfWidth);
+        right = Math.max(right, center.x + halfWidth);
+        top = Math.min(top, center.y - halfHeight);
+        bottom = Math.max(bottom, center.y + halfHeight);
+      });
+      return { left, right, top, bottom, width: right - left, height: bottom - top };
+    };
+
+    const view = viewBounds();
+    const fill = Math.min(safeW / Math.max(view.width, 1), safeH / Math.max(view.height, 1));
+    if (fill < 1) camera.setState({ ratio: camera.ratio / fill });
+    renderer.refresh();
+
+    const fitted = viewBounds();
+    const dx = (safe.left + safe.right) / 2 - (fitted.left + fitted.right) / 2;
+    const dy = (safe.top + safe.bottom) / 2 - (fitted.top + fitted.bottom) / 2;
+    const from = renderer.viewportToFramedGraph({ x: width / 2, y: height / 2 });
+    const to = renderer.viewportToFramedGraph({ x: width / 2 - dx, y: height / 2 - dy });
+    camera.setState({ x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y) });
     renderer.refresh();
   };
 
@@ -347,11 +396,35 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   };
 
   const settleView = () => {
-    fit();
-    separate();
-    fit();
-    placeWorks();
-    renderer.refresh();
+    const run = () => {
+      if (stopped || drag.id) return;
+      separate();
+      if (graph.order <= 6) {
+        let cx = 0;
+        let cy = 0;
+        graph.forEachNode((_id, attr) => {
+          cx += attr.x;
+          cy += attr.y;
+        });
+        cx /= graph.order;
+        cy /= graph.order;
+        let span = 0;
+        graph.forEachNode((_id, attr) => {
+          span = Math.max(span, Math.hypot(attr.x - cx, attr.y - cy));
+        });
+        if (span > 0.55) {
+          const scale = 0.55 / span;
+          graph.forEachNode((id, attr) => {
+            graph.setNodeAttribute(id, "x", cx + (attr.x - cx) * scale);
+            graph.setNodeAttribute(id, "y", cy + (attr.y - cy) * scale);
+          });
+        }
+      }
+      placeWorks();
+      fit();
+    };
+    if (document.fonts.status === "loaded") run();
+    else document.fonts.ready.then(run).catch(run);
   };
 
   const draw = () => {
@@ -364,6 +437,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       overlay.width = bitmapW;
       overlay.height = bitmapH;
     }
+    overlay.style.width = `${width}px`;
+    overlay.style.height = `${height}px`;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
     boxes.length = 0;
@@ -603,6 +678,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   };
   document.fonts.ready.then(refit).catch(() => {});
   document.fonts.addEventListener("loadingdone", refit);
+  window.addEventListener("resize", refit);
 
   return {
     zoomIn: () => camera.animatedZoom({ duration: 200 }),
@@ -623,6 +699,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       stopped = true;
       for (const id of timers) window.clearTimeout(id);
       document.fonts.removeEventListener("loadingdone", refit);
+      window.removeEventListener("resize", refit);
       layout.kill();
       renderer.kill();
     },
