@@ -1131,7 +1131,15 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     container.dataset.layout = focusedLayout ? "rings" : Object.keys(saved).length > 0 ? "saved" : "seed";
     container.dataset.focusxy = focusPoint ? `${focusPoint.x.toFixed(1)},${focusPoint.y.toFixed(1)}` : "";
     container.dataset.hop2 = String(graph.nodes().filter((id) => hopOf(id) === 2).length);
+    container.dataset.frame = selected ? String(neighborhoodOf(selected).length) : "";
     container.dataset.camera = camera.ratio.toFixed(3);
+    if (selected && graph.hasNode(selected)) {
+      const hop2 = graph.nodes().find((id) => hopOf(id) === 2);
+      if (hop2) {
+        const point = graph.getNodeAttributes(hop2);
+        container.dataset.hop2xy = `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+      }
+    }
     options.onSettled?.();
   };
   if (animate) {
