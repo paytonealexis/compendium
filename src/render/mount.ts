@@ -710,6 +710,11 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const settleView = () => {
     const run = () => {
       if (stopped || drag.id) return;
+      if (selected) {
+        placeWorks();
+        frameIds(neighborhoodOf(selected));
+        return;
+      }
       labelScale = 1;
       if (makerCount <= 6) {
         const makers = graph.nodes().filter((id) => graph.getNodeAttribute(id, "kind") !== "work");
@@ -1119,7 +1124,6 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   let animating = animate;
   const finishSettle = () => {
     settleView();
-    if (selected) later(40, () => frameIds(neighborhoodOf(selected!)));
     options.onSettled?.();
   };
   if (animate) {
@@ -1165,7 +1169,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
 
   const refit = () => {
     if (drag.id || layout.isRunning() || animating) return;
-    settleView();
+    if (selected) frameIds(neighborhoodOf(selected));
+    else settleView();
   };
   document.fonts.ready.then(refit).catch(() => {});
   document.fonts.addEventListener("loadingdone", refit);
