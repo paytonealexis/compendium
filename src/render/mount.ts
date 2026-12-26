@@ -359,75 +359,70 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     const { width, height } = renderer.getDimensions();
     if (width < 2 || height < 2 || ids.length === 0) return;
     const safe = safeArea(width, height);
-    let left = Infinity;
-    let right = -Infinity;
-    let top = Infinity;
-    let bottom = -Infinity;
+    const focusId = selected && ids.includes(selected) ? selected : ids[0];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
     for (const id of ids) {
       if (!graph.hasNode(id)) continue;
       const attr = graph.getNodeAttributes(id);
-      const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-      const halfWidth = attr.kind === "work" ? WORK_RADIUS : Math.max(cardWidth(attr.label) / 2, 28);
-      const halfHeight = attr.kind === "work" ? WORK_RADIUS : Math.max(cardBox().boxH / 2, 22);
-      left = Math.min(left, center.x - halfWidth);
-      right = Math.max(right, center.x + halfWidth);
-      top = Math.min(top, center.y - halfHeight);
-      bottom = Math.max(bottom, center.y + halfHeight);
+      minX = Math.min(minX, attr.x);
+      maxX = Math.max(maxX, attr.x);
+      minY = Math.min(minY, attr.y);
+      maxY = Math.max(maxY, attr.y);
     }
-    if (!Number.isFinite(left)) return;
-    const safeW = Math.max(120, safe.right - safe.left - 48);
-    const safeH = Math.max(120, safe.bottom - safe.top - 48);
-    const fill = Math.min(safeW / Math.max(right - left, 1), safeH / Math.max(bottom - top, 1));
-    const nextRatio = Math.min(8, Math.max(0.02, camera.ratio / Math.max(fill, 0.08)));
-    camera.animate({ ratio: nextRatio }, { duration: 420 });
+    if (!Number.isFinite(minX) || !graph.hasNode(focusId)) return;
+    const pad = 1.35;
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const halfW = Math.max((maxX - minX) / 2, 0.4) * pad;
+    const halfH = Math.max((maxY - minY) / 2, 0.4) * pad;
+    renderer.setCustomBBox({
+      x: [cx - halfW, cx + halfW],
+      y: [cy - halfH, cy + halfH],
+    });
+    camera.setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    renderer.refresh();
+    const focus = graph.getNodeAttributes(focusId);
+    const center = renderer.graphToViewport({ x: focus.x, y: focus.y });
+    const dx = (safe.left + safe.right) / 2 - center.x;
+    const dy = (safe.top + safe.bottom) / 2 - center.y;
+    const from = renderer.viewportToFramedGraph({ x: width / 2, y: height / 2 });
+    const to = renderer.viewportToFramedGraph({ x: width / 2 - dx, y: height / 2 - dy });
+    camera.animate(
+      { x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y), ratio: 1 },
+      { duration: 420 },
+    );
     window.setTimeout(() => {
-      if (stopped) return;
-      renderer.refresh();
-      let nLeft = Infinity;
-      let nRight = -Infinity;
-      let nTop = Infinity;
-      let nBottom = -Infinity;
-      for (const id of ids) {
-        if (!graph.hasNode(id)) continue;
-        const attr = graph.getNodeAttributes(id);
-        const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-        nLeft = Math.min(nLeft, center.x);
-        nRight = Math.max(nRight, center.x);
-        nTop = Math.min(nTop, center.y);
-        nBottom = Math.max(nBottom, center.y);
-      }
-      const dx = (safe.left + safe.right) / 2 - (nLeft + nRight) / 2;
-      const dy = (safe.top + safe.bottom) / 2 - (nTop + nBottom) / 2;
-      const from = renderer.viewportToFramedGraph({ x: width / 2, y: height / 2 });
-      const to = renderer.viewportToFramedGraph({ x: width / 2 - dx, y: height / 2 - dy });
-      camera.animate({ x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y) }, { duration: 280 });
-      window.setTimeout(() => {
-        if (stopped || !selected) return;
-        for (let pass = 0; pass < 8; pass++) {
-          const cards = neighborhoodOf(selected)
-            .filter((id) => graph.getNodeAttribute(id, "kind") !== "work")
-            .map((id) => {
-              const attr = graph.getNodeAttributes(id);
-              const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-              return { center, width: cardWidth(attr.label), height: cardBox().boxH };
-            });
-          let overlap = false;
-          for (let i = 0; i < cards.length && !overlap; i++) {
-            for (let j = i + 1; j < cards.length; j++) {
-              const a = cards[i];
-              const b = cards[j];
-              if (Math.abs(a.center.x - b.center.x) < (a.width + b.width) / 2 + 8 && Math.abs(a.center.y - b.center.y) < (a.height + b.height) / 2 + 8) {
-                overlap = true;
-                break;
-              }
+      if (stopped || !selected) return;
+      for (let pass = 0; pass < 6; pass++) {
+        const cards = neighborhoodOf(selected)
+          .filter((id) => graph.hasNode(id) && graph.getNodeAttribute(id, "kind") !== "work")
+          .map((id) => {
+            const attr = graph.getNodeAttributes(id);
+            const point = renderer.graphToViewport({ x: attr.x, y: attr.y });
+            return { point, width: cardWidth(attr.label), height: cardBox().boxH };
+          });
+        let overlap = false;
+        for (let i = 0; i < cards.length && !overlap; i++) {
+          for (let j = i + 1; j < cards.length; j++) {
+            const a = cards[i];
+            const b = cards[j];
+            if (
+              Math.abs(a.point.x - b.point.x) < (a.width + b.width) / 2 + 6 &&
+              Math.abs(a.point.y - b.point.y) < (a.height + b.height) / 2 + 6
+            ) {
+              overlap = true;
+              break;
             }
           }
-          if (!overlap) break;
-          camera.setState({ ratio: Math.max(0.02, camera.ratio * 0.88) });
-          renderer.refresh();
         }
-      }, 300);
-    }, 430);
+        if (!overlap) break;
+        camera.setState({ ratio: Math.max(0.02, camera.ratio * 0.86) });
+        renderer.refresh();
+      }
+    }, 460);
   };
 
   const neighborhoodOf = (id: string) => {
@@ -798,10 +793,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     const overlaps = (box: Box) =>
       placed.some(
         (other) =>
-          box.left < other.left + other.width + 8 &&
-          box.left + box.width + 8 > other.left &&
-          box.top < other.top + other.height + 8 &&
-          box.top + box.height + 8 > other.top,
+          box.left < other.left + other.width + 14 &&
+          box.left + box.width + 14 > other.left &&
+          box.top < other.top + other.height + 12 &&
+          box.top + box.height + 12 > other.top,
       );
     for (const id of makers) {
       if (!huge || zoomedIn || labeled.has(id)) {
