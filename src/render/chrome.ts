@@ -33,7 +33,10 @@ export function mountChrome(
   const searchWrap = document.createElement("div");
   searchWrap.className = "search";
   const searchIcon = document.createElement("span");
-  searchIcon.className = "icon-square";
+  searchIcon.className = "search-icon";
+  searchIcon.setAttribute("aria-hidden", "true");
+  searchIcon.innerHTML =
+    `<svg viewBox="0 0 12 12" width="12" height="12" fill="none"><circle cx="5.15" cy="5.15" r="3.2" stroke="currentColor" stroke-width="1.75"/><path d="M7.55 7.55 10.35 10.35" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`;
   const input = document.createElement("input");
   input.type = "search";
   input.placeholder = "search creators";
@@ -90,7 +93,10 @@ export function mountChrome(
   random.type = "button";
   random.className = "random";
   const randomIcon = document.createElement("span");
-  randomIcon.className = "icon-square light";
+  randomIcon.className = "random-icon";
+  randomIcon.setAttribute("aria-hidden", "true");
+  randomIcon.innerHTML =
+    `<svg viewBox="0 0 12 12" width="12" height="12" fill="none"><path d="M9.85 6A3.85 3.85 0 1 1 8.55 2.85" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M8.35 1.45v2.2h2.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   random.append(randomIcon, document.createTextNode("random"));
   random.addEventListener("click", () => {
     fetch("/api/search?random=1")

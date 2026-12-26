@@ -14,10 +14,10 @@ const CARD = "#FCFBFA";
 const INK = "#1E1208";
 const EDGE = "#1E1208";
 const FONT_FAMILY = '"Geist Mono", ui-monospace, monospace';
-const BASE_FONT = 14.8;
-const BASE_BOX_H = 59;
-const BASE_PAD_X = 30;
-const WORK_RADIUS = 10;
+const BASE_FONT = 11.5;
+const BASE_BOX_H = 38;
+const BASE_PAD_X = 18;
+const WORK_RADIUS = 7;
 const RUN_MS = 2600;
 const SETTLE_MS = 700;
 
@@ -131,8 +131,8 @@ function drawLabel(
   context.fillStyle = selected ? primary : hovered ? categoryHover(category) : CARD;
   context.fillRect(left, top, width, box.boxH);
   context.strokeStyle = primary;
-  context.lineWidth = 1.5;
-  context.strokeRect(left + 0.75, top + 0.75, width - 1.5, box.boxH - 1.5);
+  context.lineWidth = 1.25;
+  context.strokeRect(left + 0.625, top + 0.625, width - 1.25, box.boxH - 1.25);
   context.font = box.font;
   context.letterSpacing = `${0.37 * scale}px`;
   context.fillStyle = selected ? categorySelectedText(category) : primary;
@@ -147,18 +147,18 @@ function drawTooltip(
   boxH: number,
   text: string,
 ): void {
-  context.font = `500 12px ${FONT_FAMILY}`;
+  context.font = `500 10.5px ${FONT_FAMILY}`;
   context.letterSpacing = "1.29px";
-  const width = Math.ceil(context.measureText(text).width + 24.6);
-  const height = 32;
+  const width = Math.ceil(context.measureText(text).width + 18);
+  const height = 24;
   const left = center.x - width / 2;
-  const top = center.y - boxH / 2 - height - 11;
+  const top = center.y - boxH / 2 - height - 8;
   context.fillStyle = INK;
   context.fillRect(left, top, width, height);
   context.beginPath();
-  context.moveTo(center.x - 8.25, top + height);
-  context.lineTo(center.x + 8.25, top + height);
-  context.lineTo(center.x, top + height + 11);
+  context.moveTo(center.x - 5.75, top + height);
+  context.lineTo(center.x + 5.75, top + height);
+  context.lineTo(center.x, top + height + 8);
   context.closePath();
   context.fill();
   context.fillStyle = "#F1EDEB";
@@ -262,10 +262,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     const topBar = document.querySelector(".topbar");
     const top = (topBar?.getBoundingClientRect().bottom ?? 86) + 24;
     return {
-      left: sidebarOpen ? 470 : 36,
-      right: width - 100,
+      left: sidebarOpen ? 344 : 28,
+      right: width - 72,
       top,
-      bottom: height - 180,
+      bottom: height - 126,
     };
   };
 
@@ -275,8 +275,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     if (width < 2 || height < 2 || !context) return;
 
     const safe = safeArea(width, height);
-    const safeW = Math.max(120, safe.right - safe.left);
-    const safeH = Math.max(120, safe.bottom - safe.top);
+    const safeW = Math.max(120, safe.right - safe.left - 180);
+    const safeH = Math.max(120, safe.bottom - safe.top - 180);
 
     renderer.setCustomBBox(null);
     renderer.setSetting("stagePadding", 24);
@@ -505,22 +505,28 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         }
       }
       fit();
-      for (let pass = 0; pass < 36 && cardsOverlap(); pass++) {
+      for (let pass = 0; pass < 12 && cardsOverlap(); pass++) {
         const { width, height } = renderer.getDimensions();
         const safe = safeArea(width, height);
-        let left = Infinity;
-        let right = -Infinity;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
         graph.forEachNode((_id, attr) => {
-          if (attr.kind === "work" || !context) return;
-          const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-          const half = cardWidth(attr.label) / 2;
-          left = Math.min(left, center.x - half);
-          right = Math.max(right, center.x + half);
+          if (attr.kind === "work") return;
+          minX = Math.min(minX, attr.x);
+          maxX = Math.max(maxX, attr.x);
+          minY = Math.min(minY, attr.y);
+          maxY = Math.max(maxY, attr.y);
         });
-        const spareX = Number.isFinite(left) && left > safe.left + 8 && right < safe.right - 8;
-        if (spareX) spreadFromCenter(1.05, 1);
-        else if (!cardsOverflow()) spreadFromCenter(1.05, 1.05);
-        else labelScale = Math.max(0.55, labelScale * 0.94);
+        const layoutAspect = (maxX - minX) / Math.max(maxY - minY, 0.001);
+        const safeAspect = (safe.right - safe.left) / Math.max(safe.bottom - safe.top, 1);
+        if (layoutAspect < safeAspect * 0.98) spreadFromCenter(1.04, 1);
+        else labelScale = Math.max(0.72, labelScale * 0.96);
+        fit();
+      }
+      for (let pass = 0; pass < 10 && cardsOverlap() && labelScale > 0.72; pass++) {
+        labelScale = Math.max(0.72, labelScale * 0.96);
         fit();
       }
       panToSafe();
@@ -529,6 +535,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         camera.setState({ ratio: camera.ratio * 1.05 });
         renderer.refresh();
         panToSafe();
+      }
+      for (let pass = 0; pass < 8 && cardsOverlap() && labelScale > 0.72; pass++) {
+        labelScale = Math.max(0.72, labelScale * 0.96);
+        fit();
       }
       panToSafe();
     };
