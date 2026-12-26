@@ -1,6 +1,6 @@
 import "./style.css";
 import { applyFilters, connectionTypesOf, type FilterState } from "./graph/filter";
-import type { GraphEdge, GraphNode, GraphResponse } from "./graph/types";
+import type { GraphResponse } from "./graph/types";
 import { mountChrome } from "./render/chrome";
 import { mountGraph, type GraphView } from "./render/mount";
 import { mountSidebar } from "./render/sidebar";
@@ -44,29 +44,18 @@ async function loadGraph(focus?: string | null): Promise<GraphResponse> {
   return body;
 }
 
-function mergeGraph(current: GraphResponse, incoming: GraphResponse): GraphResponse {
-  const nodes = new Map<string, GraphNode>();
-  for (const node of current.nodes) nodes.set(node.id, node);
-  for (const node of incoming.nodes) nodes.set(node.id, { ...nodes.get(node.id), ...node });
-  const edges = new Map<string, GraphEdge>();
-  for (const edge of current.edges) edges.set(edge.id, edge);
-  for (const edge of incoming.edges) edges.set(edge.id, edge);
-  return { focus: current.focus, nodes: [...nodes.values()], edges: [...edges.values()] };
-}
-
-function showGraph(initial: GraphResponse): void {
+function showGraph(initial: GraphResponse, requestedFocus: string | null): void {
   app!.replaceChildren();
   const graph = document.createElement("div");
   graph.id = "graph";
-  graph.dataset.focus = initial.focus;
+  graph.dataset.focus = initial.focus ?? "";
   const list = document.createElement("ul");
   list.className = "sr-only";
   app!.append(graph, list);
 
-  let data = initial;
+  const data = initial;
   let selected: string | null = null;
   let sidebarOpen = false;
-  const expanded = new Set<string>([initial.focus]);
   const state: FilterState = {
     influence: "all",
     includeWorks: false,
@@ -81,13 +70,16 @@ function showGraph(initial: GraphResponse): void {
     () => render(true),
     () => view,
     () => connectionTypesOf(data.edges.map((edge) => edge.type)),
+    (id) => selectNode(id),
+    () => selected,
   );
 
   const closeSidebar = () => {
     sidebarOpen = false;
     selected = null;
     sidebar.hide();
-    render(true);
+    view?.clear();
+    view?.setSidebarOpen(false);
   };
 
   const openSidebar = (id: string) => {
@@ -95,7 +87,7 @@ function showGraph(initial: GraphResponse): void {
     sidebarOpen = true;
     sidebar.show(data, id, {
       onFocus: (neighborId) => {
-        void selectNode(neighborId);
+        selectNode(neighborId);
       },
     });
     view?.setSidebarOpen(true);
@@ -104,7 +96,7 @@ function showGraph(initial: GraphResponse): void {
   const render = (keepPositions: boolean) => {
     const positions = keepPositions ? view?.positions() : undefined;
     view?.destroy();
-    const filtered = applyFilters(data, state);
+    const filtered = applyFilters({ ...data, focus: selected }, state);
     graph.dataset.nodes = String(filtered.nodes.length);
     graph.dataset.edges = String(filtered.edges.length);
     list.replaceChildren();
@@ -119,7 +111,7 @@ function showGraph(initial: GraphResponse): void {
       selected,
       sidebarOpen,
       onSelect: (id) => {
-        void selectNode(id);
+        selectNode(id);
       },
       onClear: closeSidebar,
     });
@@ -127,19 +119,11 @@ function showGraph(initial: GraphResponse): void {
     chrome.refresh();
   };
 
-  const selectNode = async (id: string) => {
+  const selectNode = (id: string) => {
+    if (!data.nodes.some((node) => node.id === id)) return;
     selected = id;
     openSidebar(id);
-    if (!expanded.has(id)) {
-      try {
-        const incoming = await loadGraph(id);
-        data = mergeGraph(data, incoming);
-        expanded.add(id);
-      } catch {
-        // Keep the current graph if the neighbor request fails.
-      }
-    }
-    render(true);
+    view?.select(id);
   };
 
   window.addEventListener("keydown", (event) => {
@@ -147,6 +131,14 @@ function showGraph(initial: GraphResponse): void {
   });
 
   render(false);
+  const focusId = requestedFocus || initial.focus;
+  if (focusId && data.nodes.some((node) => node.id === focusId)) {
+    const wait = window.setInterval(() => {
+      if (!view) return;
+      window.clearInterval(wait);
+      selectNode(focusId);
+    }, 80);
+  }
 }
 
 const loading = document.createElement("p");
@@ -155,7 +147,7 @@ loading.textContent = "loading";
 app.append(loading);
 
 const focus = new URLSearchParams(location.search).get("focus");
-loadGraph(focus).then(showGraph).catch((error: unknown) => {
+loadGraph(focus).then((graph) => showGraph(graph, focus)).catch((error: unknown) => {
   const message = error instanceof Error ? error.message : "could not load the graph";
   showError(message);
 });

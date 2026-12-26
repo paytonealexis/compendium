@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import tables from "../../fixtures/tables.json";
 import { categoryColor, NEUTRAL_CATEGORY } from "./categories";
-import { buildNeighborhood, rowsFromValues } from "./build";
+import { buildGraph, rowsFromValues } from "./build";
 import { GRAPH_CACHE_CONTROL } from "./http";
-import { DEFAULT_FOCUS_ID, GraphBuildError, type SheetTables } from "./types";
+import { GraphBuildError, type SheetTables } from "./types";
 
 const fixture = tables as SheetTables;
 
@@ -23,7 +23,7 @@ describe("rowsFromValues", () => {
   });
 });
 
-describe("buildNeighborhood", () => {
+describe("buildGraph", () => {
   const sample: SheetTables = {
     makers: [
       row({
@@ -167,10 +167,10 @@ describe("buildNeighborhood", () => {
   };
 
   it("keeps unchecked entities and drops anything that is not a verified id join", () => {
-    const graph = buildNeighborhood(sample, "Q1");
+    const graph = buildGraph(sample, "Q1");
     expect(graph.focus).toBe("Q1");
-    expect(graph.nodes.map((node) => node.id).sort()).toEqual(["Q1", "Q2", "Q9"]);
-    expect(graph.edges.map((edge) => edge.id)).toEqual(["E1", "E2"]);
+    expect(graph.nodes.map((node) => node.id).sort()).toEqual(["Q1", "Q2", "Q8", "Q9"]);
+    expect(graph.edges.map((edge) => edge.id)).toEqual(["E1", "E2", "E3"]);
     expect(graph.nodes.every((node) => node.totalDegree >= 1)).toBe(true);
     expect(graph.nodes.find((node) => node.id === "Q1")?.totalDegree).toBe(2);
     expect(graph.nodes.find((node) => node.id === "Q2")?.totalDegree).toBe(2);
@@ -198,34 +198,37 @@ describe("buildNeighborhood", () => {
   });
 
   it("prefers short_description for an org subtitle and keeps summary", () => {
-    const graph = buildNeighborhood(sample, "Q8");
+    const graph = buildGraph(sample, "Q8");
     expect(graph.nodes.find((node) => node.id === "Q8")).toMatchObject({
       subtitle: "duo",
       summary: "Band plays together.",
     });
   });
 
-  it("includes edges between neighbors when both ends are in the neighborhood", () => {
-    const graph = buildNeighborhood(sample, "Q1");
-    expect(graph.edges.map((edge) => edge.id)).not.toContain("E3");
-    const aroundQ2 = buildNeighborhood(sample, "Q2");
-    expect(aroundQ2.edges.map((edge) => edge.id)).toEqual(["E1", "E2", "E3"]);
-    expect(aroundQ2.nodes.map((node) => node.kind).sort()).toEqual(["maker", "maker", "org", "work"]);
+  it("returns the full verified web even when a focus id is requested", () => {
+    const graph = buildGraph(sample, null);
+    expect(graph.focus).toBeNull();
+    expect(graph.edges.map((edge) => edge.id)).toEqual(["E1", "E2", "E3"]);
+    const focused = buildGraph(sample, "Q2");
+    expect(focused.focus).toBe("Q2");
+    expect(focused.nodes.map((node) => node.id).sort()).toEqual(graph.nodes.map((node) => node.id).sort());
+    expect(focused.edges.map((edge) => edge.id)).toEqual(graph.edges.map((edge) => edge.id));
+    expect(focused.nodes.map((node) => node.kind).sort()).toEqual(["maker", "maker", "org", "work"]);
   });
 
   it("rejects a focus node that has no verified connections", () => {
-    expect(() => buildNeighborhood(sample, "M-000001")).toThrow(GraphBuildError);
+    expect(() => buildGraph(sample, "M-000001")).toThrow(GraphBuildError);
     try {
-      buildNeighborhood(sample, "M-000001");
+      buildGraph(sample, "M-000001");
     } catch (error) {
       expect(error).toMatchObject({ status: 404 });
     }
   });
 
   it("rejects an unknown id", () => {
-    expect(() => buildNeighborhood(sample, "Q404")).toThrow(GraphBuildError);
+    expect(() => buildGraph(sample, "Q404")).toThrow(GraphBuildError);
     try {
-      buildNeighborhood(sample, "Q404");
+      buildGraph(sample, "Q404");
     } catch (error) {
       expect(error).toMatchObject({ status: 404 });
     }
@@ -233,13 +236,15 @@ describe("buildNeighborhood", () => {
 });
 
 describe("fixture", () => {
-  it("opens on Priya Kambli and her 16 verified neighbors", () => {
-    expect(buildNeighborhood(fixture, "  ").focus).toBe(DEFAULT_FOCUS_ID);
-    const graph = buildNeighborhood(fixture, null);
-    expect(graph.focus).toBe("Q108301335");
-    expect(graph.nodes.filter((node) => node.kind === "maker")).toHaveLength(17);
+  it("loads every fixture node that has a verified connection", () => {
+    expect(buildGraph(fixture, "  ").focus).toBeNull();
+    const graph = buildGraph(fixture, null);
+    expect(graph.focus).toBeNull();
+    expect(graph.nodes.filter((node) => node.kind === "maker")).toHaveLength(25);
+    expect(graph.nodes.filter((node) => node.kind === "work").map((node) => node.id)).toEqual(["Q631103"]);
+    expect(graph.nodes.filter((node) => node.kind === "org")).toHaveLength(2);
+    expect(graph.edges).toHaveLength(25);
     expect(graph.edges.filter((edge) => edge.type === "admiration")).toHaveLength(16);
-    expect(graph.nodes.filter((node) => node.kind === "maker").every((node) => node.category === "ART")).toBe(true);
     expect(graph.nodes.find((node) => node.id === "Q108301335")?.totalDegree).toBe(16);
     expect(graph.nodes.find((node) => node.id === "Q108301335")).toMatchObject({
       subtitle: "photographer",
@@ -260,7 +265,6 @@ describe("fixture", () => {
     ).toBe(true);
     expect(graph.nodes.find((node) => node.id === "Q159566")?.totalDegree).toBe(7);
     expect(graph.nodes.find((node) => node.id === "Q139028481")?.totalDegree).toBe(2);
-    expect(graph.nodes.filter((node) => node.kind === "work")).toEqual([]);
     expect(graph.edges.filter((edge) => edge.type === "admiration").map((edge) => edge.id)).toEqual([
       "E0609",
       "E0610",
@@ -289,20 +293,18 @@ describe("fixture", () => {
     expect(agnes?.evidence_quote).toContain("Agnes Martin");
   });
 
-  it("can open a work or an org without pulling in the rest of the sample", () => {
-    const film = buildNeighborhood(fixture, "Q631103");
-    expect(film.nodes.map((node) => [node.id, node.kind, node.category])).toEqual([
-      ["Q631103", "work", "FIL"],
-      ["M-000250", "maker", "FIL"],
-    ]);
-    const band = buildNeighborhood(fixture, "O-000013");
-    expect(band.nodes.map((node) => node.kind).sort()).toEqual(["org", "org"]);
-    expect(band.nodes.every((node) => node.category === "MUS")).toBe(true);
+  it("records a work or org focus on the same full web", () => {
+    const film = buildGraph(fixture, "Q631103");
+    expect(film.focus).toBe("Q631103");
+    expect(film.nodes).toHaveLength(buildGraph(fixture, null).nodes.length);
+    const band = buildGraph(fixture, "O-000013");
+    expect(band.focus).toBe("O-000013");
+    expect(band.nodes.some((node) => node.id === "Q170599")).toBe(true);
   });
 
   it("matches the checked-in api payload", () => {
     const saved = JSON.parse(readFileSync(new URL("../../fixtures/graph.json", import.meta.url), "utf8"));
-    expect(saved).toEqual(buildNeighborhood(fixture, null));
+    expect(saved).toEqual(buildGraph(fixture, null));
   });
 });
 

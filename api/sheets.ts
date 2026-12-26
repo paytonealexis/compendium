@@ -1,5 +1,5 @@
 import { createSign } from "node:crypto";
-import { buildNeighborhood, rowsFromValues } from "../src/graph/build.js";
+import { buildGraph, rowsFromValues } from "../src/graph/build.js";
 import { parseServiceAccount } from "../src/graph/service-account.js";
 import { GraphBuildError, type GraphResponse, type SheetTables } from "../src/graph/types.js";
 
@@ -104,5 +104,5 @@ export function loadTables(): Promise<SheetTables> {
 }
 
 export async function loadGraph(focus: string | null): Promise<GraphResponse> {
-  return buildNeighborhood(await loadTables(), focus);
+  return buildGraph(await loadTables(), focus);
 }

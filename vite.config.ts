@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import { loadEnv, type Connect, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
-import { buildNeighborhood } from "./src/graph/build";
+import { buildGraph } from "./src/graph/build";
 import { NO_STORE } from "./src/graph/http";
 import { randomMaker, searchMakers } from "./src/graph/search";
 import { GraphBuildError, type SheetTables } from "./src/graph/types";
@@ -48,7 +48,7 @@ function graphApi(env: Record<string, string>): Plugin {
         const live = source === "live" ? await import("./api/sheets") : null;
         const sourceTables = live ? await live.loadTables() : fixture;
         if (params.get("random") === "1") {
-          const maker = randomMaker(sourceTables);
+          const maker = randomMaker(sourceTables, Math.random, params.get("except"));
           if (!maker) send(res, 404, { error: "no maker with a verified connection" });
           else send(res, 200, maker);
           return;
@@ -61,7 +61,7 @@ function graphApi(env: Record<string, string>): Plugin {
         send(res, 200, await loadGraph(focusFrom(url)));
         return;
       }
-      send(res, 200, buildNeighborhood(fixture, focusFrom(url)));
+      send(res, 200, buildGraph(fixture, focusFrom(url)));
     } catch (error) {
       const status = error instanceof GraphBuildError ? error.status : 500;
       const message = error instanceof GraphBuildError ? error.message : "Could not load the graph";

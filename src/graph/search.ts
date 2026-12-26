@@ -69,10 +69,27 @@ export function searchMakers(tables: SheetTables, query: string, limit = 8): Mak
   return hits.slice(0, limit);
 }
 
-/** A maker with at least one verified connection whose endpoints both resolve. */
-export function randomMaker(tables: SheetTables, random: () => number = Math.random): MakerHit | null {
+/**
+ * A hub maker with more than 8 verified connections.
+ * Tiny tables with no such hub fall back to the highest-degree connected maker.
+ * `exceptId` is skipped when more than one maker qualifies.
+ */
+export function randomMaker(
+  tables: SheetTables,
+  random: () => number = Math.random,
+  exceptId?: string | null,
+): MakerHit | null {
   const degree = makerDegree(tables);
-  const pool = makers(tables).filter((maker) => (degree.get(maker.id) ?? 0) >= 1);
-  if (pool.length === 0) return null;
+  const connected = makers(tables).filter((maker) => (degree.get(maker.id) ?? 0) >= 1);
+  if (connected.length === 0) return null;
+  let pool = connected.filter((maker) => (degree.get(maker.id) ?? 0) > 8);
+  if (pool.length === 0) {
+    const highest = Math.max(...connected.map((maker) => degree.get(maker.id) ?? 0));
+    pool = connected.filter((maker) => (degree.get(maker.id) ?? 0) === highest);
+  }
+  if (exceptId && pool.length > 1) {
+    const without = pool.filter((maker) => maker.id !== exceptId);
+    if (without.length > 0) pool = without;
+  }
   return pool[Math.floor(random() * pool.length)] ?? null;
 }

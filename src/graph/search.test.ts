@@ -49,9 +49,58 @@ describe("searchMakers", () => {
 });
 
 describe("randomMaker", () => {
-  it("returns a maker with at least one verified connection", () => {
+  it("returns a maker with more than 8 verified connections", () => {
     const maker = randomMaker(fixture, () => 0);
-    expect(maker?.id).toBeTruthy();
-    expect(maker?.name).toBeTruthy();
+    expect(maker?.id).toBe("Q108301335");
+    expect(randomMaker(fixture, () => 0, "Q108301335")?.id).toBe("Q108301335");
+  });
+
+  it("falls back to the highest-degree connected maker when no hub has more than 8", () => {
+    const tables: SheetTables = {
+      makers: [
+        { maker_id: "Q1", name: "Ada Lovelace", categories: "LIT" },
+        { maker_id: "Q2", name: "Grace Hopper", categories: "LIT" },
+        { maker_id: "Q3", name: "Isolated", categories: "ART" },
+      ],
+      works: [],
+      orgs: [],
+      edges: [
+        {
+          edge_id: "E1",
+          source_id: "Q1",
+          source_kind: "maker",
+          target_id: "Q2",
+          target_kind: "maker",
+          status: "verified",
+        },
+      ],
+    };
+    expect(randomMaker(tables, () => 0)?.id).toBe("Q1");
+    expect(randomMaker(tables, () => 0.9)?.id).toBe("Q2");
+  });
+
+  it("picks only hubs above 8 connections and skips the current focus when another hub exists", () => {
+    const makers = Array.from({ length: 12 }, (_, index) => ({
+      maker_id: `H${index}`,
+      name: `Hub ${index}`,
+      categories: "ART",
+    }));
+    const edges = [];
+    for (let hub = 0; hub < 2; hub++) {
+      for (let leaf = 0; leaf < 9; leaf++) {
+        edges.push({
+          edge_id: `E${hub}-${leaf}`,
+          source_id: `H${hub}`,
+          source_kind: "maker",
+          target_id: `H${2 + leaf}`,
+          target_kind: "maker",
+          status: "verified",
+        });
+      }
+    }
+    const tables: SheetTables = { makers, works: [], orgs: [], edges };
+    const picked = randomMaker(tables, () => 0, "H0");
+    expect(picked?.id).toBe("H1");
+    expect(["H0", "H1"]).toContain(randomMaker(tables, () => 0)?.id);
   });
 });

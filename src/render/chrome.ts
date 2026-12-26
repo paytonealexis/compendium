@@ -18,6 +18,8 @@ export function mountChrome(
   onFilter: () => void,
   view: () => GraphView | null,
   connectionTypes: () => string[],
+  onPick: (id: string) => void,
+  currentId: () => string | null,
 ): { refresh: () => void } {
   const logo = document.createElement("button");
   logo.type = "button";
@@ -53,7 +55,7 @@ export function mountChrome(
     menu.replaceChildren();
   };
   const openMaker = (id: string) => {
-    location.assign(`/?focus=${encodeURIComponent(id)}`);
+    onPick(id);
   };
   input.addEventListener("input", () => {
     window.clearTimeout(searchTimer);
@@ -99,7 +101,9 @@ export function mountChrome(
     `<svg viewBox="0 0 12 12" width="12" height="12" fill="none"><path d="M9.85 6A3.85 3.85 0 1 1 8.55 2.85" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M8.35 1.45v2.2h2.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   random.append(randomIcon, document.createTextNode("random"));
   random.addEventListener("click", () => {
-    fetch("/api/search?random=1")
+    const except = currentId();
+    const url = except ? `/api/search?random=1&except=${encodeURIComponent(except)}` : "/api/search?random=1";
+    fetch(url)
       .then((response) => response.json())
       .then((body: { id?: string }) => {
         if (body.id) openMaker(body.id);

@@ -1,8 +1,8 @@
 # compendium
 
-A force-directed graph of culture connections. Makers, works, and orgs are nodes. Verified influence and admiration are edges. This step opens on one node and its neighbors.
+A force-directed graph of culture connections. Makers, works, and orgs are nodes. Verified influence and admiration are edges. The page opens on the full verified web.
 
-The page defaults to Priya Kambli (`Q108301335`). Another node is `/?focus=<id>`. Search and the random button use `GET /api/search`.
+`/?focus=<id>` loads that same web and focuses the named node. Search and the random button use `GET /api/search`. Random returns a maker with more than 8 verified connections.
 
 ## Local
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open the URL Vite prints. Local dev serves `fixtures/tables.json` and does not need Google credentials. `fixtures/graph.json` is the default `/api/graph` payload (Priya plus her 16 verified neighbors, with each node's full verified `totalDegree` and a few catalogued works the page hides until `include works`).
+Open the URL Vite prints. Local dev serves `fixtures/tables.json` and does not need Google credentials. `fixtures/graph.json` is the default `/api/graph` payload: every fixture node with at least one verified connection, and `focus: null`.
 
 ```bash
 npm test
@@ -30,7 +30,7 @@ GOOGLE_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
 
 The value is the raw JSON object on one line. Share the Compendium Database spreadsheet with the service account email as a viewer before trying this.
 
-The sample fixture is not the full graph. A neighbor opened with `?focus=` locally only shows connections that are in the sample. With live credentials, `/api/graph` reads the sheets and returns that id's verified neighborhood.
+The sample fixture is not the live graph. With live credentials, `/api/graph` reads the sheets and returns every verified connection. A `focus` query still returns that full web and records the requested id.
 
 Sample focuses in the fixture:
 
@@ -66,7 +66,7 @@ Vercel serves `api/graph.ts` as a serverless function. The page calls `GET /api/
 4. Share the Compendium Database spreadsheet with the service account's `client_email` as **Viewer**:
    - Compendium Database `1wpHe7lKXh7AlVlk_Q7rSL8EnOYhWJpb9o4xQRl6YbgU` (tabs Makers, Works, Orgs, Connections)
 
-The function uses the readonly scope `https://www.googleapis.com/auth/spreadsheets.readonly` and does not write to the sheets. It reads those four tabs in one batch and joins `source_id` / `target_id` to `maker_id` / `work_id` / `org_id` using `source_kind` / `target_kind`, keeps edges whose `status` is `verified`, and skips blank ids, tombstone rows, and ids that are not on the entity tabs. Entity `Check Status` is not a filter. Each returned node includes `totalDegree`, the count of verified edges touching that node in the full Connections tab. The connection-types filter matches `type` case-insensitively and can hide any type present on those edges, including types beyond admiration and influence. Search and random only return makers with at least one verified connection whose endpoints both resolve. A focus id with no verified connections returns 404. The payload also includes a capped set of works that themselves have a verified connection, linked with a catalog edge when no verified edge already joins them to a visible maker. Catalog-only works stay off the graph. The page opens on creators only and can show those connected works from the filter bar.
+The function uses the readonly scope `https://www.googleapis.com/auth/spreadsheets.readonly` and does not write to the sheets. It reads those four tabs in one batch and joins `source_id` / `target_id` to `maker_id` / `work_id` / `org_id` using `source_kind` / `target_kind`, keeps edges whose `status` is `verified`, and skips blank ids, tombstone rows, and ids that are not on the entity tabs. Entity `Check Status` is not a filter. Each returned node includes `totalDegree`, the count of verified edges touching that node in the full Connections tab. The connection-types filter matches `type` case-insensitively and can hide any type present on those edges, including types beyond admiration and influence. Search returns makers with at least one verified connection whose endpoints both resolve. Random returns a maker with more than 8 verified connections, or the highest-degree connected maker when a small table has no such hub. A focus id with no verified connections returns 404. Works appear only when they themselves have a verified connection. Catalog-only works stay off the graph. The page opens on creators only and can show those connected works from the filter bar.
 
 ## Stack
 

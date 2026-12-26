@@ -27,7 +27,7 @@ export interface GraphEdge {
 }
 
 export interface GraphResponse {
-  focus: string;
+  focus: string | null;
   nodes: GraphNode[];
   edges: GraphEdge[];
 }
