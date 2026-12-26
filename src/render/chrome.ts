@@ -1,16 +1,13 @@
 import { CATEGORY_FAMILIES, CATEGORY_STYLE } from "../graph/categories";
 import {
+  clampStopIndex,
   connectionType,
-  INFLUENCE_STOPS,
+  pickRandomVisible,
+  searchVisible,
   type FilterState,
-  type InfluenceStop,
 } from "../graph/filter";
+import type { GraphNode, GraphResponse } from "../graph/types";
 import type { GraphView } from "./mount";
-
-interface MakerHit {
-  id: string;
-  name: string;
-}
 
 export function mountChrome(
   parent: HTMLElement,
@@ -20,6 +17,9 @@ export function mountChrome(
   connectionTypes: () => string[],
   onPick: (id: string) => void,
   currentId: () => string | null,
+  visible: () => GraphResponse,
+  stops: () => number[],
+  makers: () => GraphNode[],
 ): { refresh: () => void } {
   const logo = document.createElement("button");
   logo.type = "button";
@@ -57,6 +57,25 @@ export function mountChrome(
   const openMaker = (id: string) => {
     onPick(id);
   };
+  const paintHits = (query: string) => {
+    const current = visible();
+    const hits = searchVisible(
+      makers(),
+      new Set(current.nodes.map((node) => node.id)),
+      query,
+    );
+    menu.replaceChildren();
+    for (const maker of hits) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = maker.label;
+      button.addEventListener("click", () => openMaker(maker.id));
+      item.append(button);
+      menu.append(item);
+    }
+    menu.hidden = menu.childElementCount === 0;
+  };
   input.addEventListener("input", () => {
     window.clearTimeout(searchTimer);
     const query = input.value.trim();
@@ -64,24 +83,7 @@ export function mountChrome(
       closeMenu();
       return;
     }
-    searchTimer = window.setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(query)}`)
-        .then((response) => response.json())
-        .then((body: { makers?: MakerHit[] }) => {
-          menu.replaceChildren();
-          for (const maker of body.makers ?? []) {
-            const item = document.createElement("li");
-            const button = document.createElement("button");
-            button.type = "button";
-            button.textContent = maker.name;
-            button.addEventListener("click", () => openMaker(maker.id));
-            item.append(button);
-            menu.append(item);
-          }
-          menu.hidden = menu.childElementCount === 0;
-        })
-        .catch(() => closeMenu());
-    }, 120);
+    searchTimer = window.setTimeout(() => paintHits(query), 120);
   });
   input.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeMenu();
@@ -101,14 +103,9 @@ export function mountChrome(
     `<svg viewBox="0 0 12 12" width="12" height="12" fill="none"><path d="M9.85 6A3.85 3.85 0 1 1 8.55 2.85" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M8.35 1.45v2.2h2.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   random.append(randomIcon, document.createTextNode("random"));
   random.addEventListener("click", () => {
-    const except = currentId();
-    const url = except ? `/api/search?random=1&except=${encodeURIComponent(except)}` : "/api/search?random=1";
-    fetch(url)
-      .then((response) => response.json())
-      .then((body: { id?: string }) => {
-        if (body.id) openMaker(body.id);
-      })
-      .catch(() => {});
+    const current = visible();
+    const id = pickRandomVisible(current.nodes, current.edges, Math.random, currentId());
+    if (id) openMaker(id);
   });
 
   const divider = document.createElement("span");
@@ -120,6 +117,15 @@ export function mountChrome(
 
   const pills = document.createElement("div");
   pills.className = "pills";
+  const pillButtons: HTMLButtonElement[] = [];
+  const paintPills = () => {
+    for (const pill of pillButtons) {
+      const family = pill.dataset.category ?? "";
+      const on = !state.hiddenCategories.includes(family);
+      pill.classList.toggle("is-off", !on);
+      pill.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  };
   for (const family of CATEGORY_FAMILIES) {
     const pill = document.createElement("button");
     pill.type = "button";
@@ -127,23 +133,19 @@ export function mountChrome(
     pill.dataset.category = family;
     pill.textContent = family;
     pill.style.setProperty("--pill", CATEGORY_STYLE[family].primary);
-    const paint = () => {
-      const on = !state.hiddenCategories.includes(family);
-      pill.classList.toggle("is-off", !on);
-      pill.setAttribute("aria-pressed", on ? "true" : "false");
-    };
-    paint();
     pill.addEventListener("click", () => {
       if (state.hiddenCategories.includes(family)) {
         state.hiddenCategories = state.hiddenCategories.filter((item) => item !== family);
       } else {
         state.hiddenCategories = [...state.hiddenCategories, family];
       }
-      paint();
+      paintPills();
       onFilter();
     });
     pills.append(pill);
+    pillButtons.push(pill);
   }
+  paintPills();
 
   top.append(searchWrap, random, divider, filterLabel, pills);
 
@@ -156,7 +158,7 @@ export function mountChrome(
   popover.className = "help-pop";
   popover.hidden = true;
   popover.textContent =
-    "search for a maker, or open a random one. filter by category, influence, and connection type. drag a node to move it.";
+    "search for a maker, or open a random one. filter by category, connections, and connection type. drag a node to move it.";
   help.addEventListener("click", () => {
     popover.hidden = !popover.hidden;
   });
@@ -164,46 +166,63 @@ export function mountChrome(
   const bottomLeft = document.createElement("div");
   bottomLeft.className = "bottom-left";
 
-  const influence = document.createElement("div");
-  influence.className = "panel influence";
-  const influenceHead = document.createElement("div");
-  influenceHead.className = "panel-head";
-  influenceHead.innerHTML = `INFLUENCE <svg viewBox="0 0 9 9" width="8.5" height="9" aria-hidden="true"><path d="M4.5 8.2V1.2M1.6 3.8 4.5 1.1 7.4 3.8" fill="none" stroke="#5F544C" stroke-width="1.2"/></svg>`;
+  const connections = document.createElement("div");
+  connections.className = "panel connections";
+  const connectionsHead = document.createElement("div");
+  connectionsHead.className = "panel-head";
+  const connectionsLabel = document.createElement("span");
+  connectionsLabel.textContent = "CONNECTIONS";
+  const readout = document.createElement("span");
+  readout.className = "stop-readout";
+  connectionsHead.append(connectionsLabel, readout);
   const sliderWrap = document.createElement("div");
   sliderWrap.className = "slider-wrap";
   const slider = document.createElement("input");
   slider.type = "range";
   slider.min = "0";
-  slider.max = String(INFLUENCE_STOPS.length - 1);
+  slider.max = "4";
   slider.step = "1";
-  slider.value = String(INFLUENCE_STOPS.indexOf(state.influence));
-  slider.setAttribute("aria-label", "influence");
+  slider.value = String(clampStopIndex(state.connectionStop));
+  slider.setAttribute("aria-label", "connections");
   const ticks = document.createElement("div");
   ticks.className = "ticks";
-  const tickButtons = INFLUENCE_STOPS.map((stop) => {
+  const tickButtons = [0, 1, 2, 3, 4].map((index) => {
     const tick = document.createElement("button");
     tick.type = "button";
-    tick.dataset.stop = stop;
-    tick.setAttribute("aria-label", stop);
+    tick.dataset.stop = String(index);
+    tick.setAttribute("aria-label", `connections stop ${index}`);
     ticks.append(tick);
     return tick;
   });
   const paintStops = () => {
-    for (const tick of tickButtons) tick.classList.toggle("is-on", tick.dataset.stop === state.influence);
+    const values = stops();
+    const index = clampStopIndex(state.connectionStop);
+    state.connectionStop = index;
+    slider.value = String(index);
+    const threshold = values[index] ?? 1;
+    readout.textContent = `${threshold}+`;
+    connections.dataset.stops = values.join(",");
+    connections.dataset.stop = String(index);
+    connections.dataset.threshold = String(threshold);
+    slider.title = `${threshold}+ connections`;
+    for (const tick of tickButtons) {
+      const tickIndex = Number(tick.dataset.stop);
+      tick.classList.toggle("is-on", tickIndex === index);
+      tick.title = `${values[tickIndex] ?? 1}+`;
+    }
   };
-  const setStop = (stop: InfluenceStop) => {
-    state.influence = stop;
-    slider.value = String(INFLUENCE_STOPS.indexOf(stop));
+  const setStop = (stop: number) => {
+    state.connectionStop = clampStopIndex(stop);
     paintStops();
     onFilter();
   };
   paintStops();
-  slider.addEventListener("input", () => setStop(INFLUENCE_STOPS[Number(slider.value)] ?? "all"));
+  slider.addEventListener("input", () => setStop(Number(slider.value)));
   for (const tick of tickButtons) {
-    tick.addEventListener("click", () => setStop((tick.dataset.stop as InfluenceStop) ?? "all"));
+    tick.addEventListener("click", () => setStop(Number(tick.dataset.stop)));
   }
   sliderWrap.append(slider, ticks);
-  influence.append(influenceHead, sliderWrap);
+  connections.append(connectionsHead, sliderWrap);
 
   const lower = document.createElement("div");
   lower.className = "panel lower";
@@ -275,7 +294,7 @@ export function mountChrome(
   });
   types.append(typesButton, typesMenu);
   lower.append(works, types);
-  bottomLeft.append(influence, lower);
+  bottomLeft.append(connections, lower);
 
   const zoom = document.createElement("div");
   zoom.className = "zoom";
@@ -296,5 +315,12 @@ export function mountChrome(
   );
 
   parent.append(logo, top, help, popover, bottomLeft, zoom);
-  return { refresh: paintTypes };
+  return {
+    refresh: () => {
+      paintPills();
+      paintStops();
+      paintWorks();
+      paintTypes();
+    },
+  };
 }

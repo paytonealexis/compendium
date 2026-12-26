@@ -1,5 +1,14 @@
 import "./style.css";
-import { applyFilters, connectionTypesOf, type FilterState } from "./graph/filter";
+import { categoryFamily } from "./graph/categories";
+import {
+  applyFilters,
+  connectionTypesOf,
+  DEFAULT_CONNECTION_STOP,
+  filterGroup,
+  stopsFor,
+  thresholdFor,
+  type FilterState,
+} from "./graph/filter";
 import type { GraphResponse } from "./graph/types";
 import { mountChrome } from "./render/chrome";
 import { mountGraph, type GraphView } from "./render/mount";
@@ -44,6 +53,15 @@ async function loadGraph(focus?: string | null): Promise<GraphResponse> {
   return body;
 }
 
+function orphanCount(data: GraphResponse): number {
+  const degree = new Map<string, number>();
+  for (const edge of data.edges) {
+    degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
+    degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
+  }
+  return data.nodes.filter((node) => (degree.get(node.id) ?? 0) < 1).length;
+}
+
 function showGraph(initial: GraphResponse, requestedFocus: string | null): void {
   app!.replaceChildren();
   const graph = document.createElement("div");
@@ -56,23 +74,15 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
   const data = initial;
   let selected: string | null = null;
   let sidebarOpen = false;
+  let filtered: GraphResponse = { focus: null, nodes: [], edges: [] };
   const state: FilterState = {
-    influence: "all",
+    connectionStop: DEFAULT_CONNECTION_STOP,
     includeWorks: false,
     hiddenCategories: [],
     hiddenConnections: [],
   };
   let view: GraphView | null = null;
   const sidebar = mountSidebar(app!);
-  const chrome = mountChrome(
-    app!,
-    state,
-    () => render(true),
-    () => view,
-    () => connectionTypesOf(data.edges.map((edge) => edge.type)),
-    (id) => selectNode(id),
-    () => selected,
-  );
 
   const closeSidebar = () => {
     sidebarOpen = false;
@@ -93,21 +103,39 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
     view?.setSidebarOpen(true);
   };
 
-  const render = (keepPositions: boolean) => {
-    const positions = keepPositions ? view?.positions() : undefined;
-    view?.destroy();
-    const filtered = applyFilters({ ...data, focus: selected }, state);
-    graph.dataset.nodes = String(filtered.nodes.length);
-    graph.dataset.edges = String(filtered.edges.length);
+  const paintDataset = (next: GraphResponse) => {
+    const stops = stopsFor(data, state);
+    graph.dataset.nodes = String(next.nodes.length);
+    graph.dataset.edges = String(next.edges.length);
+    graph.dataset.orphans = String(orphanCount(next));
+    graph.dataset.film = String(next.nodes.filter((node) => categoryFamily(node.category) === "film").length);
+    graph.dataset.stops = stops.join(",");
+    graph.dataset.stop = String(state.connectionStop);
+    graph.dataset.threshold = String(thresholdFor(data, state));
     list.replaceChildren();
-    for (const node of filtered.nodes) {
+    for (const node of next.nodes) {
       const item = document.createElement("li");
       item.textContent = `${node.label}, ${node.kind}`;
       item.dataset.id = node.id;
+      item.dataset.category = categoryFamily(node.category) ?? "";
       list.append(item);
     }
+  };
+
+  const render = (relayout: boolean) => {
+    const previous = view?.positions();
+    view?.destroy();
+    filtered = applyFilters({ ...data, focus: selected }, state);
+    if (selected && !filtered.nodes.some((node) => node.id === selected)) {
+      selected = null;
+      sidebarOpen = false;
+      sidebar.hide();
+      filtered = applyFilters({ ...data, focus: null }, state);
+    }
+    paintDataset(filtered);
     view = mountGraph(graph, filtered, {
-      positions,
+      positions: relayout ? undefined : previous,
+      animateFrom: relayout ? previous : undefined,
       selected,
       sidebarOpen,
       onSelect: (id) => {
@@ -119,18 +147,54 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
     chrome.refresh();
   };
 
+  const reveal = (id: string) => {
+    const node = data.nodes.find((item) => item.id === id);
+    if (!node) return false;
+    const family = categoryFamily(node.category);
+    if (family && state.hiddenCategories.includes(family)) {
+      state.hiddenCategories = state.hiddenCategories.filter((item) => item !== family);
+    }
+    if (node.kind === "work") state.includeWorks = true;
+    let next = applyFilters({ ...data, focus: id }, state);
+    if (!next.nodes.some((item) => item.id === id)) {
+      state.connectionStop = 0;
+      next = applyFilters({ ...data, focus: id }, state);
+    }
+    if (!next.nodes.some((item) => item.id === id)) {
+      const group = filterGroup({ ...data, focus: id }, { ...state, connectionStop: 0 });
+      if (!group.nodes.some((item) => item.id === id)) return false;
+      state.connectionStop = 0;
+    }
+    return true;
+  };
+
   const selectNode = (id: string) => {
     if (!data.nodes.some((node) => node.id === id)) return;
+    if (!filtered.nodes.some((node) => node.id === id) && !reveal(id)) return;
     selected = id;
+    if (!filtered.nodes.some((node) => node.id === id)) render(true);
     openSidebar(id);
     view?.select(id);
   };
+
+  const chrome = mountChrome(
+    app!,
+    state,
+    () => render(true),
+    () => view,
+    () => connectionTypesOf(data.edges.map((edge) => edge.type)),
+    (id) => selectNode(id),
+    () => selected,
+    () => filtered,
+    () => stopsFor(data, state),
+    () => data.nodes.filter((node) => node.kind !== "work"),
+  );
 
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && sidebarOpen) closeSidebar();
   });
 
-  render(false);
+  render(true);
   const focusId = requestedFocus || initial.focus;
   if (focusId && data.nodes.some((node) => node.id === focusId)) {
     const wait = window.setInterval(() => {

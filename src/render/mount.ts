@@ -61,6 +61,7 @@ export type GraphView = {
 
 export type MountOptions = {
   positions?: Record<string, { x: number; y: number }>;
+  animateFrom?: Record<string, { x: number; y: number }>;
   selected?: string | null;
   sidebarOpen?: boolean;
   onSelect?: (id: string) => void;
@@ -176,26 +177,40 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   }
   const makerCount = graph.nodes().filter((id) => graph.getNodeAttribute(id, "kind") !== "work").length;
   const huge = makerCount > 18;
-  const degreeOf = new Map(data.nodes.map((node) => [node.id, node.totalDegree]));
-  const maxDegree = Math.max(1, ...data.nodes.map((node) => node.totalDegree));
+  const degreeOf = new Map<string, number>();
+  for (const edge of data.edges) {
+    degreeOf.set(edge.source, (degreeOf.get(edge.source) ?? 0) + 1);
+    if (edge.target !== edge.source) degreeOf.set(edge.target, (degreeOf.get(edge.target) ?? 0) + 1);
+  }
+  const maxDegree = Math.max(1, ...data.nodes.map((node) => degreeOf.get(node.id) ?? node.totalDegree));
   const saved = options.positions ?? {};
+  const animateFrom = options.animateFrom ?? {};
   const seededEdges = data.edges
     .filter((edge) => graph.hasNode(edge.source) && graph.hasNode(edge.target))
     .map((edge) => ({ source: edge.source, target: edge.target }));
   const laid = Object.keys(saved).length === 0 ? layoutConnectionGraph(graph.nodes(), seededEdges) : null;
   const seeded = laid?.positions ?? {};
   let communityOf = laid?.communities ?? new Map<string, string>();
+  const targets: Record<string, { x: number; y: number }> = {};
   graph.forEachNode((id) => {
     const kept = saved[id];
     const start = kept ?? seeded[id];
     if (start) {
       graph.setNodeAttribute(id, "x", start.x);
       graph.setNodeAttribute(id, "y", start.y);
+      targets[id] = { x: start.x, y: start.y };
     } else {
       const angle = hashUnit(id) * Math.PI * 2;
       const radius = (huge ? 8 : 2.4) * (0.45 + hashUnit(`${id}:r`) * 0.8);
-      graph.setNodeAttribute(id, "x", Math.cos(angle) * radius);
-      graph.setNodeAttribute(id, "y", Math.sin(angle) * radius);
+      const point = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+      graph.setNodeAttribute(id, "x", point.x);
+      graph.setNodeAttribute(id, "y", point.y);
+      targets[id] = point;
+    }
+    const from = animateFrom[id];
+    if (from) {
+      graph.setNodeAttribute(id, "x", from.x);
+      graph.setNodeAttribute(id, "y", from.y);
     }
     const degree = degreeOf.get(id) ?? 1;
     const size = graph.getNodeAttribute(id, "kind") === "work" ? 4 : 2.5 + 3 * Math.sqrt(degree / maxDegree);
@@ -1078,7 +1093,33 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   });
 
   const fresh = !options.positions;
-  if (fresh) {
+  const animate = Boolean(options.animateFrom && Object.keys(animateFrom).length > 0 && laid);
+  let animating = animate;
+  if (animate) {
+    const started = performance.now();
+    const duration = 400;
+    const tick = (now: number) => {
+      if (stopped || drag.id) return;
+      const t = Math.min(1, (now - started) / duration);
+      const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      graph.forEachNode((id) => {
+        const from = animateFrom[id] ?? targets[id];
+        const to = targets[id];
+        if (!from || !to) return;
+        graph.setNodeAttribute(id, "x", from.x + (to.x - from.x) * ease);
+        graph.setNodeAttribute(id, "y", from.y + (to.y - from.y) * ease);
+      });
+      renderer.refresh();
+      if (t < 1) {
+        window.requestAnimationFrame(tick);
+        return;
+      }
+      animating = false;
+      settleView();
+      if (selected) later(40, () => frameIds(neighborhoodOf(selected!)));
+    };
+    window.requestAnimationFrame(tick);
+  } else if (fresh) {
     layout.start();
     later(huge ? 1400 : RUN_MS, () => {
       if (drag.id) return;
@@ -1099,7 +1140,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   }
 
   const refit = () => {
-    if (drag.id || layout.isRunning()) return;
+    if (drag.id || layout.isRunning() || animating) return;
     settleView();
   };
   document.fonts.ready.then(refit).catch(() => {});
