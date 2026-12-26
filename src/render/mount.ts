@@ -434,12 +434,16 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     overviewRatio = camera.ratio;
   };
 
-  const frameIds = (ids: string[]) => {
+  const frameIds = (ids: string[], animatePan = true) => {
     renderer.resize();
     const { width, height } = renderer.getDimensions();
     if (width < 2 || height < 2 || ids.length === 0) return;
     const safe = safeArea(width, height);
     const focusId = selected && ids.includes(selected) ? selected : ids[0];
+    renderer.setCustomBBox(null);
+    camera.setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    renderer.refresh();
+    const ratio = Math.max(renderer.getGraphToViewportRatio(), 0.0001);
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -447,13 +451,17 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     for (const id of ids) {
       if (!graph.hasNode(id)) continue;
       const attr = graph.getNodeAttributes(id);
-      minX = Math.min(minX, attr.x);
-      maxX = Math.max(maxX, attr.x);
-      minY = Math.min(minY, attr.y);
-      maxY = Math.max(maxY, attr.y);
+      const deep = Boolean(selected && hopOf(id) >= 2);
+      const halfW = (attr.kind === "work" ? WORK_RADIUS : deep ? Math.max(attr.size, 4) : cardWidth(attr.label) / 2) / ratio;
+      const halfH = (attr.kind === "work" ? WORK_RADIUS : deep ? Math.max(attr.size, 4) : cardBox().boxH / 2) / ratio;
+      minX = Math.min(minX, attr.x - halfW);
+      maxX = Math.max(maxX, attr.x + halfW);
+      minY = Math.min(minY, attr.y - halfH);
+      maxY = Math.max(maxY, attr.y + halfH);
     }
     if (!Number.isFinite(minX) || !graph.hasNode(focusId)) return;
-    const pad = selected ? 1.18 : 1.35;
+    const hasOuterRing = Boolean(selected && graph.nodes().some((id) => hopOf(id) >= 2));
+    const pad = selected ? (hasOuterRing ? 1.16 : 1.1) : 1.35;
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
     const halfW = Math.max((maxX - minX) / 2, 0.4) * pad;
@@ -494,16 +502,15 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     const dy = (safe.top + safe.bottom) / 2 - (fitted.top + fitted.bottom) / 2;
     const from = renderer.viewportToFramedGraph({ x: width / 2, y: height / 2 });
     const to = renderer.viewportToFramedGraph({ x: width / 2 - dx, y: height / 2 - dy });
-    camera.animate(
-      { x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y), ratio: camera.ratio },
-      { duration: 420 },
-    );
+    const next = { x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y), ratio: camera.ratio };
+    if (animatePan) camera.animate(next, { duration: 420 });
+    else camera.setState(next);
   };
 
   const neighborhoodOf = (id: string) => {
     if (!graph.hasNode(id)) return [];
     if (!selected) return [id, ...graph.neighbors(id)];
-    return graph.nodes().filter((nodeId) => hopOf(nodeId) <= 2);
+    return graph.nodes().filter((nodeId) => hopOf(nodeId) <= 1);
   };
 
   const panToSafe = () => {
@@ -707,12 +714,53 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     }
   };
 
+  const applyFocusLayout = () => {
+    if (!focused || !options.selected || !focusWalk) return;
+    const cards = graph
+      .nodes()
+      .filter((id) => graph.getNodeAttribute(id, "kind") !== "work")
+      .map((id) => ({
+        id,
+        width: Math.max(72, cardWidth(graph.getNodeAttribute(id, "label")) || 72),
+        height: cardBox().boxH,
+      }));
+    const laid = layoutFocusComponent(options.selected, focusWalk.hops, focusWalk.parents, cards);
+    for (const [id, point] of Object.entries(laid)) {
+      if (!graph.hasNode(id)) continue;
+      graph.setNodeAttribute(id, "x", point.x);
+      graph.setNodeAttribute(id, "y", point.y);
+      targets[id] = { x: point.x, y: point.y };
+    }
+  };
+
+  const focusCardsOverlapPixels = () => {
+    const items = makerCards().filter((item) => hopOf(item.id) <= 1);
+    const gap = 12;
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i];
+        const b = items[j];
+        const overlapX = (a.width + b.width) / 2 + gap - Math.abs(b.center.x - a.center.x);
+        const overlapY = (a.height + b.height) / 2 + gap - Math.abs(b.center.y - a.center.y);
+        if (overlapX > 0 && overlapY > 0) return true;
+      }
+    }
+    return false;
+  };
+
   const settleView = () => {
     const run = () => {
       if (stopped || drag.id) return;
       if (selected) {
+        labelScale = 1;
+        applyFocusLayout();
         placeWorks();
-        frameIds(neighborhoodOf(selected));
+        frameIds(neighborhoodOf(selected), false);
+        for (let pass = 0; pass < 12 && focusCardsOverlapPixels() && labelScale > 0.56; pass++) {
+          labelScale = Math.max(0.56, labelScale * 0.94);
+          applyFocusLayout();
+          frameIds(neighborhoodOf(selected), false);
+        }
         return;
       }
       labelScale = 1;
@@ -1126,7 +1174,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const finishSettle = () => {
     settled = true;
     settleView();
-    if (selected) later(60, () => frameIds(neighborhoodOf(selected!)));
+    if (selected) later(60, () => frameIds(neighborhoodOf(selected!), false));
     options.onSettled?.();
   };
   if (animate) {

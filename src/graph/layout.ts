@@ -281,36 +281,14 @@ function boxesOverlap(a: Box, b: Box, gap: number): boolean {
   return a.minX - gap < b.maxX && a.maxX + gap > b.minX && a.minY - gap < b.maxY && a.maxY + gap > b.minY;
 }
 
-/** Place the selected node at the center and its neighbors on a wide ellipse, then separate cards. */
-export function layoutFocusRadial(
+function separateFocusCards(
   selected: string,
-  neighbors: FocusCard[],
-  selectedCard: FocusCard,
-): Record<string, Point> {
-  const positions: Record<string, Point> = { [selected]: { x: 0, y: 0 } };
-  const cards = new Map<string, FocusCard>([
-    [selected, selectedCard],
-    ...neighbors.map((card) => [card.id, card] as [string, FocusCard]),
-  ]);
-  const ordered = [...neighbors].sort((a, b) => a.id.localeCompare(b.id));
-  const count = ordered.length;
-  const widest = Math.max(selectedCard.width, ...ordered.map((card) => card.width), 72);
-  const tallest = Math.max(selectedCard.height, ...ordered.map((card) => card.height), 38);
-  const span = ordered.reduce((sum, card) => sum + card.width + 22, selectedCard.width);
-  const rx = Math.max(168, span / (Math.PI * 2) * 1.2, widest * 0.72 + count * 16);
-  const ry = Math.max(108, rx * 0.64, tallest * 1.8 + count * 10);
-  ordered.forEach((card, index) => {
-    const angle = -Math.PI / 2 + (Math.PI * 2 * index) / Math.max(count, 1);
-    const wobble = 0.94 + hashUnit(`${card.id}:focus`) * 0.12;
-    positions[card.id] = {
-      x: Math.cos(angle) * rx * wobble,
-      y: Math.sin(angle) * ry * wobble,
-    };
-  });
-
-  for (let pass = 0; pass < 60; pass++) {
+  ids: string[],
+  cards: Map<string, FocusCard>,
+  positions: Record<string, Point>,
+): void {
+  for (let pass = 0; pass < 80; pass++) {
     let moved = false;
-    const ids = [selected, ...ordered.map((card) => card.id)];
     for (let i = 0; i < ids.length; i++) {
       for (let j = i + 1; j < ids.length; j++) {
         const a = ids[i];
@@ -340,8 +318,73 @@ export function layoutFocusRadial(
     }
     if (!moved) break;
   }
+}
 
+/** Place the selected node at the center and its neighbors on one or two card bands, then separate cards. */
+export function layoutFocusRadial(
+  selected: string,
+  neighbors: FocusCard[],
+  selectedCard: FocusCard,
+): Record<string, Point> {
+  const positions: Record<string, Point> = { [selected]: { x: 0, y: 0 } };
+  const cards = new Map<string, FocusCard>([
+    [selected, selectedCard],
+    ...neighbors.map((card) => [card.id, card] as [string, FocusCard]),
+  ]);
+  const ordered = [...neighbors].sort((a, b) => a.id.localeCompare(b.id));
+  const count = ordered.length;
+  const widest = Math.max(selectedCard.width, ...ordered.map((card) => card.width), 72);
+  const tallest = Math.max(selectedCard.height, ...ordered.map((card) => card.height), 38);
+  const bandSize = count > 16 ? Math.ceil(count / 2) : Math.max(count, 1);
+  const bands: FocusCard[][] = [];
+  for (let index = 0; index < count; index += bandSize) bands.push(ordered.slice(index, index + bandSize));
+  const innerSpan = (bands[0] ?? []).reduce((sum, card) => sum + card.width + 22, selectedCard.width);
+  const rx = Math.max(168, innerSpan / (Math.PI * 2) * 1.22, widest * 0.72 + bandSize * 16);
+  const ry = Math.max(108, rx * 0.64, tallest * 1.8 + bandSize * 10);
+  const bandGap = Math.max(tallest + 36, 78);
+  bands.forEach((band, bandIndex) => {
+    const scale = 1 + bandIndex * (bandGap / Math.max(rx, 1));
+    band.forEach((card, index) => {
+      const angle = -Math.PI / 2 + (Math.PI * 2 * index) / Math.max(band.length, 1) + (bandIndex * Math.PI) / Math.max(band.length, 1);
+      const wobble = 0.96 + hashUnit(`${card.id}:focus`) * 0.08;
+      positions[card.id] = {
+        x: Math.cos(angle) * rx * scale * wobble,
+        y: Math.sin(angle) * ry * scale * wobble,
+      };
+    });
+  });
+  separateFocusCards(selected, [selected, ...ordered.map((card) => card.id)], cards, positions);
   return positions;
+}
+
+function relaxRingAngles(ids: string[], parents: Map<string, string>, positions: Record<string, Point>, selected: string): number[] {
+  const items = ids
+    .map((id) => {
+      const parent = parents.get(id) ?? selected;
+      const origin = positions[parent] ?? { x: 0, y: 0 };
+      const angle = Math.atan2(origin.y, origin.x);
+      return { id, angle: Number.isFinite(angle) ? angle : 0 };
+    })
+    .sort((a, b) => a.angle - b.angle || a.id.localeCompare(b.id));
+  const minGap = Math.min(0.28, ((Math.PI * 2) / Math.max(items.length, 1)) * 0.78);
+  for (let pass = 0; pass < 24; pass++) {
+    let moved = false;
+    for (let index = 0; index < items.length; index++) {
+      const current = items[index];
+      const next = items[(index + 1) % items.length];
+      if (!current || !next) continue;
+      let gap = next.angle - current.angle;
+      if (index === items.length - 1) gap += Math.PI * 2;
+      if (gap >= minGap) continue;
+      const push = (minGap - gap) / 2;
+      current.angle -= push;
+      next.angle += push;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  const angles = new Map(items.map((item) => [item.id, item.angle]));
+  return ids.map((id) => angles.get(id) ?? 0);
 }
 
 export function focusCardsOverlap(
@@ -412,13 +455,18 @@ export function layoutFocusComponent(
       group.forEach((id, index) => {
         const t = group.length === 1 ? 0 : index / (group.length - 1) - 0.5;
         const angle = (Number.isFinite(base) ? base : 0) + t * spread;
-        const wobble = 0.96 + hashUnit(`${id}:ring`) * 0.1;
-        positions[id] = {
-          x: Math.cos(angle) * radius * wobble,
-          y: Math.sin(angle) * radius * wobble,
-        };
+        positions[id] = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
       });
     }
+    const angles = relaxRingAngles(ids, parents, positions, selected);
+    ids.forEach((id, index) => {
+      const angle = angles[index] ?? 0;
+      const wobble = 0.98 + hashUnit(`${id}:ring`) * 0.04;
+      positions[id] = {
+        x: Math.cos(angle) * radius * wobble,
+        y: Math.sin(angle) * radius * wobble,
+      };
+    });
   }
   const minOuter = outer + 28;
   for (const [id, hop] of hops) {
