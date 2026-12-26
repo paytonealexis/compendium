@@ -104,6 +104,7 @@ describe("layoutFocusRadial", () => {
     expect(focusCardsOverlap(laid, [selected, ...neighbors])).toBe(false);
     const radii = neighbors.map((card) => Math.hypot(laid[card.id].x, laid[card.id].y));
     expect(Math.max(...radii)).toBeGreaterThan(Math.min(...radii) + 40);
+    expect(Math.max(...radii)).toBeGreaterThan(Math.min(...radii) + 80);
   });
 });
 

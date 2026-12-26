@@ -335,7 +335,8 @@ export function layoutFocusRadial(
   const count = ordered.length;
   const widest = Math.max(selectedCard.width, ...ordered.map((card) => card.width), 72);
   const tallest = Math.max(selectedCard.height, ...ordered.map((card) => card.height), 38);
-  const bandSize = count > 16 ? Math.ceil(count / 2) : Math.max(count, 1);
+  const bandCount = count > 22 ? 3 : count > 16 ? 2 : 1;
+  const bandSize = Math.ceil(Math.max(count, 1) / bandCount);
   const bands: FocusCard[][] = [];
   for (let index = 0; index < count; index += bandSize) bands.push(ordered.slice(index, index + bandSize));
   const innerSpan = (bands[0] ?? []).reduce((sum, card) => sum + card.width + 22, selectedCard.width);

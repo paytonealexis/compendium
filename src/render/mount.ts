@@ -747,64 +747,6 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     return false;
   };
 
-  const separateFocusPixels = () => {
-    if (!selected) return;
-    const gap = 14;
-    for (let pass = 0; pass < 28; pass++) {
-      let moved = false;
-      const items = makerCards().filter((item) => hopOf(item.id) <= 1);
-      for (let i = 0; i < items.length; i++) {
-        for (let j = i + 1; j < items.length; j++) {
-          const a = items[i];
-          const b = items[j];
-          if (!a || !b) continue;
-          const overlapX = (a.width + b.width) / 2 + gap - Math.abs(b.center.x - a.center.x);
-          const overlapY = (a.height + b.height) / 2 + gap - Math.abs(b.center.y - a.center.y);
-          if (overlapX <= 0 || overlapY <= 0) continue;
-          const dx = b.center.x - a.center.x || 0.01;
-          const dy = b.center.y - a.center.y || 0.01;
-          const dist = Math.hypot(dx, dy) || 0.01;
-          const push = Math.max(overlapX, overlapY) / 2 + 1;
-          const ux = dx / dist;
-          const uy = dy / dist;
-          const move = (id: string, x: number, y: number) => {
-            if (id === selected) return;
-            const next = renderer.viewportToGraph({ x, y });
-            graph.setNodeAttribute(id, "x", next.x);
-            graph.setNodeAttribute(id, "y", next.y);
-            targets[id] = { x: next.x, y: next.y };
-          };
-          move(a.id, a.center.x - ux * push, a.center.y - uy * push);
-          move(b.id, b.center.x + ux * push, b.center.y + uy * push);
-          moved = true;
-        }
-      }
-      if (!moved) break;
-    }
-  };
-
-  const clearRingInterior = () => {
-    if (!selected) return;
-    const ratio = Math.max(renderer.getGraphToViewportRatio(), 0.0001);
-    let outer = 48;
-    for (const id of graph.nodes()) {
-      if (hopOf(id) !== 1) continue;
-      const attr = graph.getNodeAttributes(id);
-      outer = Math.max(outer, Math.hypot(attr.x, attr.y) + Math.max(cardWidth(attr.label), cardBox().boxH) / 2 / ratio);
-    }
-    const minOuter = outer + 28 / ratio;
-    for (const id of graph.nodes()) {
-      if (hopOf(id) < 2) continue;
-      const attr = graph.getNodeAttributes(id);
-      const dist = Math.hypot(attr.x, attr.y) || 0.01;
-      if (dist >= minOuter) continue;
-      const point = { x: (attr.x / dist) * minOuter, y: (attr.y / dist) * minOuter };
-      graph.setNodeAttribute(id, "x", point.x);
-      graph.setNodeAttribute(id, "y", point.y);
-      targets[id] = point;
-    }
-  };
-
   const settleView = () => {
     const run = () => {
       if (stopped || drag.id) return;
@@ -818,9 +760,17 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
           applyFocusLayout();
           frameIds(neighborhoodOf(selected), false);
         }
-        separateFocusPixels();
-        clearRingInterior();
-        if (focusCardsOverlapPixels()) separateFocusPixels();
+        for (let pass = 0; pass < 8 && focusCardsOverlapPixels(); pass++) {
+          for (const id of graph.nodes()) {
+            if (hopOf(id) !== 1) continue;
+            const attr = graph.getNodeAttributes(id);
+            const point = { x: attr.x * 1.05, y: attr.y * 1.05 };
+            graph.setNodeAttribute(id, "x", point.x);
+            graph.setNodeAttribute(id, "y", point.y);
+            targets[id] = point;
+          }
+          renderer.refresh();
+        }
         container.dataset.scale = labelScale.toFixed(2);
         container.dataset.overlap = focusCardsOverlapPixels() ? "1" : "0";
         return;
@@ -1239,9 +1189,17 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     if (selected) {
       later(60, () => {
         frameIds(neighborhoodOf(selected!), false);
-        separateFocusPixels();
-        clearRingInterior();
-        if (focusCardsOverlapPixels()) separateFocusPixels();
+        for (let pass = 0; pass < 8 && focusCardsOverlapPixels(); pass++) {
+          for (const id of graph.nodes()) {
+            if (hopOf(id) !== 1) continue;
+            const attr = graph.getNodeAttributes(id);
+            const point = { x: attr.x * 1.05, y: attr.y * 1.05 };
+            graph.setNodeAttribute(id, "x", point.x);
+            graph.setNodeAttribute(id, "y", point.y);
+            targets[id] = point;
+          }
+          renderer.refresh();
+        }
         container.dataset.scale = labelScale.toFixed(2);
         container.dataset.overlap = focusCardsOverlapPixels() ? "1" : "0";
       });
@@ -1297,11 +1255,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
 
   const refit = () => {
     if (drag.id || layout.isRunning() || animating) return;
-    if (selected) {
-      frameIds(neighborhoodOf(selected), false);
-      separateFocusPixels();
-      clearRingInterior();
-    } else settleView();
+    if (selected) frameIds(neighborhoodOf(selected), false);
+    else settleView();
   };
   document.fonts.ready.then(refit).catch(() => {});
   document.fonts.addEventListener("loadingdone", refit);
@@ -1342,11 +1297,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     setSidebarOpen: (open: boolean) => {
       sidebarOpen = open;
       if (!settled || animating) return;
-      if (selected) {
-        frameIds(neighborhoodOf(selected), false);
-        separateFocusPixels();
-        clearRingInterior();
-      } else settleView();
+      if (selected) frameIds(neighborhoodOf(selected), false);
+      else settleView();
     },
     destroy: () => {
       stopped = true;
