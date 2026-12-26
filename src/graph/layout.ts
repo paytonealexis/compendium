@@ -359,6 +359,78 @@ export function focusCardsOverlap(
   return false;
 }
 
+export function ring1OuterRadius(
+  selected: string,
+  positions: Record<string, Point>,
+  cards: FocusCard[],
+): number {
+  let outer = 48;
+  for (const card of cards) {
+    if (card.id === selected) continue;
+    const point = positions[card.id];
+    if (!point) continue;
+    outer = Math.max(outer, Math.hypot(point.x, point.y) + Math.max(card.width, card.height) / 2);
+  }
+  return outer;
+}
+
+/** Lay out the selected component in BFS rings, keeping every hop >= 2 outside Ring 1. */
+export function layoutFocusComponent(
+  selected: string,
+  hops: Map<string, number>,
+  parents: Map<string, string>,
+  cards: FocusCard[],
+): Record<string, Point> {
+  const selectedCard = cards.find((card) => card.id === selected) ?? { id: selected, width: 120, height: 38 };
+  const ring1 = cards.filter((card) => (hops.get(card.id) ?? 99) === 1);
+  const positions = layoutFocusRadial(selected, ring1, selectedCard);
+  const outer = ring1OuterRadius(selected, positions, [selectedCard, ...ring1]);
+  const ringGap = 78;
+  const byHop = new Map<number, string[]>();
+  for (const [id, hop] of hops) {
+    if (hop < 2) continue;
+    const list = byHop.get(hop) ?? [];
+    list.push(id);
+    byHop.set(hop, list);
+  }
+  const maxHop = Math.max(1, ...hops.values());
+  for (let hop = 2; hop <= maxHop; hop++) {
+    const ids = (byHop.get(hop) ?? []).sort((a, b) => a.localeCompare(b));
+    const children = new Map<string, string[]>();
+    for (const id of ids) {
+      const parent = parents.get(id) ?? selected;
+      const list = children.get(parent) ?? [];
+      list.push(id);
+      children.set(parent, list);
+    }
+    const radius = outer + (hop - 1) * ringGap;
+    for (const [parent, group] of children) {
+      const origin = positions[parent] ?? { x: 0, y: 0 };
+      const base = Math.atan2(origin.y, origin.x);
+      const spread = Math.min(Math.PI * 0.72, 0.28 + group.length * 0.16);
+      group.forEach((id, index) => {
+        const t = group.length === 1 ? 0 : index / (group.length - 1) - 0.5;
+        const angle = (Number.isFinite(base) ? base : 0) + t * spread;
+        const wobble = 0.96 + hashUnit(`${id}:ring`) * 0.1;
+        positions[id] = {
+          x: Math.cos(angle) * radius * wobble,
+          y: Math.sin(angle) * radius * wobble,
+        };
+      });
+    }
+  }
+  const minOuter = outer + 28;
+  for (const [id, hop] of hops) {
+    if (hop < 2) continue;
+    const point = positions[id];
+    if (!point) continue;
+    const dist = Math.hypot(point.x, point.y) || 0.01;
+    if (dist >= minOuter) continue;
+    positions[id] = { x: (point.x / dist) * minOuter, y: (point.y / dist) * minOuter };
+  }
+  return positions;
+}
+
 /** Re-space already laid-out communities so their disks stay apart after a short polish. */
 export function spaceCommunities(
   communities: Map<string, string>,

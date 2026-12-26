@@ -1,57 +1,29 @@
+import { connectedComponent } from "./component";
 import { filterGroup, type FilterState } from "./filter";
 import type { GraphResponse } from "./types";
 
 /**
- * Selected node plus its direct connections after genre, works, and type filters.
+ * The selected node's full connected component after genre, works, and type filters.
  * The overview connections slider does not drop a direct neighbor.
  */
-export function directNeighborhood(data: GraphResponse, state: FilterState, selected: string): GraphResponse {
+export function connectedNeighborhood(data: GraphResponse, state: FilterState, selected: string): GraphResponse {
   const group = filterGroup({ ...data, focus: selected }, state);
-  const byId = new Map(group.nodes.map((node) => [node.id, node]));
-  if (!byId.has(selected)) return { focus: null, nodes: [], edges: [] };
-
-  const neighbors = new Map<string, string[]>();
-  for (const edge of group.edges) {
-    const source = neighbors.get(edge.source) ?? [];
-    source.push(edge.target);
-    neighbors.set(edge.source, source);
-    const target = neighbors.get(edge.target) ?? [];
-    target.push(edge.source);
-    neighbors.set(edge.target, target);
-  }
-
-  const keep = new Set<string>([selected]);
-  for (const next of neighbors.get(selected) ?? []) {
-    keep.add(next);
-    if (byId.get(next)?.kind === "work") {
-      for (const maker of neighbors.get(next) ?? []) {
-        if (byId.get(maker)?.kind !== "work") keep.add(maker);
-      }
-    }
-  }
-
-  const edges = group.edges.filter((edge) => {
-    if (!keep.has(edge.source) || !keep.has(edge.target)) return false;
-    if (edge.source === selected || edge.target === selected) return true;
-    const sourceWork = byId.get(edge.source)?.kind === "work";
-    const targetWork = byId.get(edge.target)?.kind === "work";
-    return sourceWork || targetWork;
-  });
-
-  const linked = new Set<string>();
-  for (const edge of edges) {
-    linked.add(edge.source);
-    linked.add(edge.target);
-  }
-  for (const id of [...keep]) {
-    if (id !== selected && !linked.has(id)) keep.delete(id);
-  }
-
+  if (!group.nodes.some((node) => node.id === selected)) return { focus: null, nodes: [], edges: [] };
+  const keep = connectedComponent(
+    group.nodes.map((node) => node.id),
+    group.edges,
+    selected,
+  );
   return {
     focus: selected,
     nodes: group.nodes.filter((node) => keep.has(node.id)),
-    edges: edges.filter((edge) => keep.has(edge.source) && keep.has(edge.target)),
+    edges: group.edges.filter((edge) => keep.has(edge.source) && keep.has(edge.target)),
   };
+}
+
+/** @deprecated Use connectedNeighborhood. Kept for older imports during the focus-view switch. */
+export function directNeighborhood(data: GraphResponse, state: FilterState, selected: string): GraphResponse {
+  return connectedNeighborhood(data, state, selected);
 }
 
 export function directNeighborIds(data: GraphResponse, selected: string): string[] {

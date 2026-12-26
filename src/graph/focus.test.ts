@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { hopDistances } from "./component";
 import { applyFilters, DEFAULT_CONNECTION_STOP } from "./filter";
-import { directNeighborhood } from "./focus";
-import { focusCardsOverlap, layoutFocusRadial } from "./layout";
+import { connectedNeighborhood } from "./focus";
+import { focusCardsOverlap, layoutFocusComponent, layoutFocusRadial, ring1OuterRadius } from "./layout";
 import type { GraphResponse } from "./types";
 
 function edge(id: string, source: string, target: string, type: string) {
@@ -24,14 +25,17 @@ const graph: GraphResponse = {
     { id: "S", kind: "maker", label: "Selected", category: "FIL", totalDegree: 3 },
     { id: "A", kind: "maker", label: "Direct A", category: "FIL", totalDegree: 1 },
     { id: "B", kind: "maker", label: "Direct B", category: "ART", totalDegree: 2 },
-    { id: "C", kind: "maker", label: "Two Hop", category: "LIT", totalDegree: 1 },
-    { id: "D", kind: "maker", label: "Other", category: "MUS", totalDegree: 1 },
+    { id: "C", kind: "maker", label: "Two Hop", category: "LIT", totalDegree: 2 },
+    { id: "D", kind: "maker", label: "Three Hop", category: "MUS", totalDegree: 1 },
+    { id: "X", kind: "maker", label: "Other X", category: "MUS", totalDegree: 1 },
+    { id: "Y", kind: "maker", label: "Other Y", category: "MUS", totalDegree: 1 },
   ],
   edges: [
     edge("E1", "S", "A", "influence"),
     edge("E2", "S", "B", "admiration"),
     edge("E3", "B", "C", "influence"),
-    edge("E4", "D", "C", "admiration"),
+    edge("E4", "C", "D", "admiration"),
+    edge("E5", "X", "Y", "influence"),
   ],
 };
 
@@ -42,24 +46,27 @@ const state = {
   hiddenConnections: [] as string[],
 };
 
-describe("directNeighborhood", () => {
-  it("keeps the selected node and 1-hop neighbors and hides 2-hop nodes", () => {
-    const focused = directNeighborhood(graph, { ...state, connectionStop: 0 }, "S");
-    expect(focused.nodes.map((node) => node.id).sort()).toEqual(["A", "B", "S"]);
-    expect(focused.nodes.map((node) => node.id)).not.toContain("C");
-    expect(focused.edges.every((item) => item.source === "S" || item.target === "S")).toBe(true);
+describe("connectedNeighborhood", () => {
+  it("keeps the full connected component and hides a disconnected pair", () => {
+    const focused = connectedNeighborhood(graph, { ...state, connectionStop: 0 }, "S");
+    expect(focused.nodes.map((node) => node.id).sort()).toEqual(["A", "B", "C", "D", "S"]);
+    expect(focused.nodes.map((node) => node.id)).not.toContain("X");
+    expect(focused.nodes.map((node) => node.id)).not.toContain("Y");
   });
 
   it("keeps a degree-1 direct neighbor even when the overview slider is above 1+", () => {
     const overview = applyFilters(graph, state);
     expect(overview.nodes.map((node) => node.id)).not.toContain("A");
-    const focused = directNeighborhood(graph, state, "S");
-    expect(focused.nodes.map((node) => node.id).sort()).toEqual(["A", "B", "S"]);
+    const focused = connectedNeighborhood(graph, state, "S");
+    expect(focused.nodes.map((node) => node.id)).toContain("A");
+    expect(focused.nodes.map((node) => node.id)).toContain("S");
   });
 
   it("hides a direct neighbor whose genre is switched off", () => {
-    const focused = directNeighborhood(graph, { ...state, hiddenCategories: ["art"] }, "S");
+    const focused = connectedNeighborhood(graph, { ...state, hiddenCategories: ["art"] }, "S");
     expect(focused.nodes.map((node) => node.id).sort()).toEqual(["A", "S"]);
+    expect(focused.nodes.map((node) => node.id)).not.toContain("B");
+    expect(focused.nodes.map((node) => node.id)).not.toContain("C");
   });
 });
 
@@ -84,5 +91,31 @@ describe("layoutFocusRadial", () => {
     const ys = neighbors.map((card) => laid[card.id].y);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(Math.max(...ys) - Math.min(...ys));
     expect(focusCardsOverlap(laid, [selected, ...neighbors])).toBe(false);
+  });
+});
+
+describe("layoutFocusComponent", () => {
+  it("places hop 0 at the center, hop 1 on the inner ring, and deeper hops outside Ring 1", () => {
+    const ids = graph.nodes.map((node) => node.id).filter((id) => id !== "X" && id !== "Y");
+    const edges = graph.edges.filter((item) => ids.includes(item.source) && ids.includes(item.target));
+    const { hops, parents } = hopDistances(ids, edges, "S");
+    expect(hops.get("S")).toBe(0);
+    expect(hops.get("A")).toBe(1);
+    expect(hops.get("C")).toBe(2);
+    expect(hops.get("D")).toBe(3);
+    const cards = ids.map((id) => ({
+      id,
+      width: id === "S" ? 168 : 120,
+      height: 38,
+    }));
+    const laid = layoutFocusComponent("S", hops, parents, cards);
+    expect(laid.S).toEqual({ x: 0, y: 0 });
+    const ring1 = cards.filter((card) => hops.get(card.id) === 1);
+    const outer = ring1OuterRadius("S", laid, cards.filter((card) => (hops.get(card.id) ?? 9) <= 1));
+    expect(focusCardsOverlap(laid, [cards.find((card) => card.id === "S")!, ...ring1])).toBe(false);
+    for (const id of ["C", "D"]) {
+      expect(Math.hypot(laid[id].x, laid[id].y)).toBeGreaterThan(outer);
+    }
+    expect(Math.hypot(laid.D.x, laid.D.y)).toBeGreaterThan(Math.hypot(laid.C.x, laid.C.y) - 8);
   });
 });

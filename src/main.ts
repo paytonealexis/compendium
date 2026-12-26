@@ -9,7 +9,7 @@ import {
   thresholdFor,
   type FilterState,
 } from "./graph/filter";
-import { directNeighborhood } from "./graph/focus";
+import { connectedNeighborhood } from "./graph/focus";
 import type { GraphResponse } from "./graph/types";
 import { mountChrome } from "./render/chrome";
 import { mountGraph, type GraphView } from "./render/mount";
@@ -161,7 +161,7 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
       renderOverview(false, animateFrom);
       return;
     }
-    const next = directNeighborhood(data, state, selected);
+    const next = connectedNeighborhood(data, state, selected);
     if (!next.nodes.some((node) => node.id === selected)) {
       selected = null;
       sidebarOpen = false;
