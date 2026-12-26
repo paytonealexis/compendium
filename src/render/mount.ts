@@ -9,16 +9,20 @@ import {
   categoryLabel,
   categorySelectedText,
 } from "../graph/categories";
-import { connectedComponent } from "../graph/component";
 import { coarsenCommunities, louvainCommunities } from "../graph/community";
-import { connectedGroups, layoutConnectionGraph, packSatelliteComponents, spaceCommunities } from "../graph/layout";
+import {
+  connectedGroups,
+  layoutConnectionGraph,
+  layoutFocusRadial,
+  packSatelliteComponents,
+  spaceCommunities,
+} from "../graph/layout";
 import type { GraphResponse, NodeKind } from "../graph/types";
 
 const CARD = "#FCFBFA";
 const INK = "#1E1208";
 const EDGE = "#1E1208";
 const EDGE_SOFT = "rgba(30, 18, 8, 0.32)";
-const EDGE_FAR = "rgba(30, 18, 8, 0.16)";
 const FONT_FAMILY = '"Geist Mono", ui-monospace, monospace';
 const BASE_FONT = 11.5;
 const BASE_BOX_H = 38;
@@ -66,6 +70,7 @@ export type MountOptions = {
   sidebarOpen?: boolean;
   onSelect?: (id: string) => void;
   onClear?: () => void;
+  onSettled?: () => void;
 };
 
 const drag = { id: null as string | null, x: 0, y: 0 };
@@ -74,16 +79,6 @@ function hashUnit(id: string): number {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
   return (hash >>> 0) / 4294967296;
-}
-
-function soften(color: string, amount: number): string {
-  const hex = color.replace("#", "");
-  if (hex.length !== 6) return color;
-  const mix = (start: number, end: number) => Math.round(start + (end - start) * amount);
-  const r = mix(Number.parseInt(hex.slice(0, 2), 16), 241);
-  const g = mix(Number.parseInt(hex.slice(2, 4), 16), 237);
-  const b = mix(Number.parseInt(hex.slice(4, 6), 16), 235);
-  return `rgb(${r}, ${g}, ${b})`;
 }
 
 function metrics(scale: number) {
@@ -176,7 +171,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     });
   }
   const makerCount = graph.nodes().filter((id) => graph.getNodeAttribute(id, "kind") !== "work").length;
-  const huge = makerCount > 18;
+  const focused = Boolean(options.selected);
+  const huge = makerCount > 18 && !focused;
   const degreeOf = new Map<string, number>();
   for (const edge of data.edges) {
     degreeOf.set(edge.source, (degreeOf.get(edge.source) ?? 0) + 1);
@@ -188,8 +184,28 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const seededEdges = data.edges
     .filter((edge) => graph.hasNode(edge.source) && graph.hasNode(edge.target))
     .map((edge) => ({ source: edge.source, target: edge.target }));
-  const laid = Object.keys(saved).length === 0 ? layoutConnectionGraph(graph.nodes(), seededEdges) : null;
-  const seeded = laid?.positions ?? {};
+  const laid = Object.keys(saved).length === 0 && !focused ? layoutConnectionGraph(graph.nodes(), seededEdges) : null;
+  const focusCards = graph
+    .nodes()
+    .filter((id) => graph.getNodeAttribute(id, "kind") !== "work")
+    .map((id) => {
+      const label = graph.getNodeAttribute(id, "label");
+      return { id, width: Math.max(72, Math.ceil(36 + label.length * 7.6)), height: 38 };
+    });
+  const selectedCard = focusCards.find((card) => card.id === options.selected) ?? {
+    id: options.selected ?? "",
+    width: 120,
+    height: 38,
+  };
+  const focusedLayout =
+    focused && options.selected && Object.keys(saved).length === 0
+      ? layoutFocusRadial(
+          options.selected,
+          focusCards.filter((card) => card.id !== options.selected),
+          selectedCard,
+        )
+      : null;
+  const seeded = focusedLayout ?? laid?.positions ?? {};
   let communityOf = laid?.communities ?? new Map<string, string>();
   const targets: Record<string, { x: number; y: number }> = {};
   graph.forEachNode((id) => {
@@ -227,14 +243,17 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   let sidebarOpen = options.sidebarOpen ?? false;
   let overviewRatio = 1;
   let componentCache: { id: string; nodes: Set<string> } | null = null;
+  const oneHop = (id: string | null) => {
+    const ids = new Set<string>();
+    if (!id || !graph.hasNode(id)) return ids;
+    ids.add(id);
+    for (const neighbor of graph.neighbors(id)) ids.add(neighbor);
+    return ids;
+  };
   const selectedComponent = () => {
     if (!selected || !graph.hasNode(selected)) return null;
     if (componentCache?.id === selected) return componentCache.nodes;
-    const edges: { source: string; target: string }[] = [];
-    graph.forEachEdge((_edge, _attr, source, target) => {
-      edges.push({ source, target });
-    });
-    const nodes = connectedComponent(graph.nodes(), edges, selected);
+    const nodes = oneHop(selected);
     componentCache = { id: selected, nodes };
     return nodes;
   };
@@ -242,12 +261,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     const component = selectedComponent();
     return !component || component.has(id);
   };
-  const oneHop = (id: string | null) => {
-    const ids = new Set<string>();
-    if (!id || !graph.hasNode(id)) return ids;
-    ids.add(id);
-    for (const neighbor of graph.neighbors(id)) ids.add(neighbor);
-    return ids;
+  const edgeInFocus = (source: string, target: string) => {
+    if (!selected) return true;
+    if (source === selected || target === selected) return true;
+    const sourceWork = graph.getNodeAttribute(source, "kind") === "work";
+    const targetWork = graph.getNodeAttribute(target, "kind") === "work";
+    return (sourceWork || targetWork) && inComponent(source) && inComponent(target);
   };
 
   const renderer = new Sigma(graph, container, {
@@ -276,14 +295,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     nodeReducer: (id, attr) => {
       const outside = Boolean(selected && !inComponent(id));
       const showNode = huge;
-      const direct = Boolean(selected && oneHop(selected).has(id));
-      const far = Boolean(selected && inComponent(id) && !direct);
       return {
         ...attr,
         hidden: outside || attr.kind === "work" || !showNode,
         type: attr.kind === "work" ? "circle" : "square",
-        size: far ? Math.max(2.1, attr.size * 0.62) : attr.size,
-        color: far ? soften(attr.color, 0.42) : attr.color,
+        size: attr.size,
+        color: attr.color,
         label: null,
         forceLabel: false,
       };
@@ -291,17 +308,14 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     edgeReducer: (edge, attr) => {
       const source = graph.source(edge);
       const target = graph.target(edge);
-      const outside = Boolean(selected && (!inComponent(source) || !inComponent(target)));
+      const outside = Boolean(selected && !edgeInFocus(source, target));
       const lit = Boolean(selected && (source === selected || target === selected));
-      const hoverLit = Boolean(
-        selected && hovered && inComponent(hovered) && (source === hovered || target === hovered),
-      );
       return {
         ...attr,
-        hidden: outside || (!huge && !selected),
+        hidden: outside || !huge,
         type: "line",
-        size: lit ? 1.4 : hoverLit ? 1.05 : huge || selected ? 0.85 : 1.15,
-        color: lit || (!huge && !selected) ? EDGE : selected ? (hoverLit ? "rgba(30, 18, 8, 0.38)" : EDGE_FAR) : EDGE_SOFT,
+        size: lit || selected ? 1.35 : huge ? 0.85 : 1.15,
+        color: lit || selected || (!huge && !selected) ? EDGE : EDGE_SOFT,
       };
     },
   });
@@ -778,10 +792,11 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     context.clearRect(0, 0, width, height);
     boxes.length = 0;
 
-    if (!huge && !selected) {
-      context.lineWidth = 1.15;
+    if (!huge) {
+      context.lineWidth = selected ? 1.35 : 1.15;
       context.strokeStyle = EDGE;
       graph.forEachEdge((_edge, _attr, source, target) => {
+        if (selected && !edgeInFocus(source, target)) return;
         const from = graph.getNodeAttributes(source);
         const to = graph.getNodeAttributes(target);
         const a = renderer.graphToViewport({ x: from.x, y: from.y });
@@ -800,6 +815,11 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     }
     if (selected && hovered && inComponent(hovered) && graph.getNodeAttribute(hovered, "kind") !== "work") {
       labeled.add(hovered);
+    }
+    if (selected) {
+      for (const id of oneHop(selected)) {
+        if (graph.hasNode(id) && graph.getNodeAttribute(id, "kind") !== "work") labeled.add(id);
+      }
     }
     const makers = graph
       .nodes()
@@ -1093,11 +1113,16 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   });
 
   const fresh = !options.positions;
-  const animate = Boolean(options.animateFrom && Object.keys(animateFrom).length > 0 && laid);
+  const animate = Boolean(options.animateFrom && Object.keys(animateFrom).length > 0);
   let animating = animate;
+  const finishSettle = () => {
+    settleView();
+    if (selected) later(40, () => frameIds(neighborhoodOf(selected!)));
+    options.onSettled?.();
+  };
   if (animate) {
     const started = performance.now();
-    const duration = 400;
+    const duration = 350;
     const tick = (now: number) => {
       if (stopped || drag.id) return;
       const t = Math.min(1, (now - started) / duration);
@@ -1115,11 +1140,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
         return;
       }
       animating = false;
-      settleView();
-      if (selected) later(40, () => frameIds(neighborhoodOf(selected!)));
+      finishSettle();
     };
     window.requestAnimationFrame(tick);
-  } else if (fresh) {
+  } else if (fresh && !focused) {
     layout.start();
     later(huge ? 1400 : RUN_MS, () => {
       if (drag.id) return;
@@ -1127,15 +1151,13 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       later(80, () => {
         radialMain();
         packComponents();
-        settleView();
-        if (selected) later(40, () => frameIds(neighborhoodOf(selected!)));
+        finishSettle();
       });
     });
   } else {
     later(0, () => {
       if (drag.id) return;
-      settleView();
-      if (selected) later(40, () => frameIds(neighborhoodOf(selected!)));
+      finishSettle();
     });
   }
 

@@ -266,6 +266,99 @@ export function seedClusterPositions(
   return layoutConnectionGraph(nodeIds, edges).positions;
 }
 
+export type FocusCard = { id: string; width: number; height: number };
+
+function cardBoxAt(point: Point, card: FocusCard): Box {
+  return {
+    minX: point.x - card.width / 2,
+    maxX: point.x + card.width / 2,
+    minY: point.y - card.height / 2,
+    maxY: point.y + card.height / 2,
+  };
+}
+
+function boxesOverlap(a: Box, b: Box, gap: number): boolean {
+  return a.minX - gap < b.maxX && a.maxX + gap > b.minX && a.minY - gap < b.maxY && a.maxY + gap > b.minY;
+}
+
+/** Place the selected node at the center and its neighbors on a wide ellipse, then separate cards. */
+export function layoutFocusRadial(
+  selected: string,
+  neighbors: FocusCard[],
+  selectedCard: FocusCard,
+): Record<string, Point> {
+  const positions: Record<string, Point> = { [selected]: { x: 0, y: 0 } };
+  const cards = new Map<string, FocusCard>([
+    [selected, selectedCard],
+    ...neighbors.map((card) => [card.id, card] as [string, FocusCard]),
+  ]);
+  const ordered = [...neighbors].sort((a, b) => a.id.localeCompare(b.id));
+  const count = ordered.length;
+  const widest = Math.max(selectedCard.width, ...ordered.map((card) => card.width), 72);
+  const tallest = Math.max(selectedCard.height, ...ordered.map((card) => card.height), 38);
+  const rx = Math.max(168, widest * 0.72 + count * 16);
+  const ry = Math.max(108, tallest * 1.8 + count * 10);
+  ordered.forEach((card, index) => {
+    const angle = -Math.PI / 2 + (Math.PI * 2 * index) / Math.max(count, 1);
+    const wobble = 0.94 + hashUnit(`${card.id}:focus`) * 0.12;
+    positions[card.id] = {
+      x: Math.cos(angle) * rx * wobble,
+      y: Math.sin(angle) * ry * wobble,
+    };
+  });
+
+  for (let pass = 0; pass < 28; pass++) {
+    let moved = false;
+    const ids = [selected, ...ordered.map((card) => card.id)];
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = ids[i];
+        const b = ids[j];
+        const cardA = cards.get(a);
+        const cardB = cards.get(b);
+        const pointA = positions[a];
+        const pointB = positions[b];
+        if (!cardA || !cardB || !pointA || !pointB) continue;
+        const boxA = cardBoxAt(pointA, cardA);
+        const boxB = cardBoxAt(pointB, cardB);
+        if (!boxesOverlap(boxA, boxB, 14)) continue;
+        const dx = pointB.x - pointA.x || 0.01;
+        const dy = pointB.y - pointA.y || 0.01;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        const overlapX = Math.min(boxA.maxX, boxB.maxX) - Math.max(boxA.minX, boxB.minX) + 14;
+        const overlapY = Math.min(boxA.maxY, boxB.maxY) - Math.max(boxA.minY, boxB.minY) + 14;
+        const push = Math.max(overlapX, overlapY) / 2 + 2;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        if (a !== selected) positions[a] = { x: pointA.x - ux * push, y: pointA.y - uy * push };
+        if (b !== selected) positions[b] = { x: pointB.x + ux * push, y: pointB.y + uy * push };
+        if (a === selected) positions[b] = { x: pointB.x + ux * push * 1.4, y: pointB.y + uy * push * 1.4 };
+        if (b === selected) positions[a] = { x: pointA.x - ux * push * 1.4, y: pointA.y - uy * push * 1.4 };
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+
+  return positions;
+}
+
+export function focusCardsOverlap(
+  positions: Record<string, Point>,
+  cards: FocusCard[],
+  gap = 8,
+): boolean {
+  for (let i = 0; i < cards.length; i++) {
+    for (let j = i + 1; j < cards.length; j++) {
+      const a = positions[cards[i].id];
+      const b = positions[cards[j].id];
+      if (!a || !b) continue;
+      if (boxesOverlap(cardBoxAt(a, cards[i]), cardBoxAt(b, cards[j]), gap)) return true;
+    }
+  }
+  return false;
+}
+
 /** Re-space already laid-out communities so their disks stay apart after a short polish. */
 export function spaceCommunities(
   communities: Map<string, string>,

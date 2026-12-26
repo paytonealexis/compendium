@@ -9,6 +9,7 @@ import {
   thresholdFor,
   type FilterState,
 } from "./graph/filter";
+import { directNeighborhood } from "./graph/focus";
 import type { GraphResponse } from "./graph/types";
 import { mountChrome } from "./render/chrome";
 import { mountGraph, type GraphView } from "./render/mount";
@@ -74,7 +75,9 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
   const data = initial;
   let selected: string | null = null;
   let sidebarOpen = false;
-  let filtered: GraphResponse = { focus: null, nodes: [], edges: [] };
+  let overview: GraphResponse = { focus: null, nodes: [], edges: [] };
+  let overviewPositions: Record<string, { x: number; y: number }> | undefined;
+  let pendingFocus = requestedFocus || initial.focus;
   const state: FilterState = {
     connectionStop: DEFAULT_CONNECTION_STOP,
     includeWorks: false,
@@ -84,12 +87,97 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
   let view: GraphView | null = null;
   const sidebar = mountSidebar(app!);
 
+  const paintDataset = (next: GraphResponse) => {
+    const stops = stopsFor(data, state);
+    graph.dataset.nodes = String(next.nodes.length);
+    graph.dataset.edges = String(next.edges.length);
+    graph.dataset.orphans = String(orphanCount(next));
+    graph.dataset.film = String(next.nodes.filter((node) => categoryFamily(node.category) === "film").length);
+    graph.dataset.stops = stops.join(",");
+    graph.dataset.stop = String(state.connectionStop);
+    graph.dataset.threshold = String(thresholdFor(data, state));
+    graph.dataset.selected = selected ?? "";
+    graph.dataset.makers = String(next.nodes.filter((node) => node.kind !== "work").length);
+    list.replaceChildren();
+    for (const node of next.nodes) {
+      const item = document.createElement("li");
+      item.textContent = `${node.label}, ${node.kind}`;
+      item.dataset.id = node.id;
+      item.dataset.category = categoryFamily(node.category) ?? "";
+      list.append(item);
+    }
+  };
+
+  const mount = (
+    next: GraphResponse,
+    options: {
+      positions?: Record<string, { x: number; y: number }>;
+      animateFrom?: Record<string, { x: number; y: number }>;
+      selected?: string | null;
+    },
+  ) => {
+    view?.destroy();
+    paintDataset(next);
+    view = mountGraph(graph, next, {
+      positions: options.positions,
+      animateFrom: options.animateFrom,
+      selected: options.selected ?? null,
+      sidebarOpen,
+      onSelect: (id) => {
+        selectNode(id);
+      },
+      onClear: closeSidebar,
+      onSettled: () => {
+        if (!selected && !overviewPositions) overviewPositions = view?.positions();
+        if (pendingFocus && data.nodes.some((node) => node.id === pendingFocus)) {
+          const id = pendingFocus;
+          pendingFocus = null;
+          selectNode(id);
+        }
+      },
+    });
+    if (sidebarOpen && selected) openSidebar(selected);
+    chrome.refresh();
+  };
+
+  const renderOverview = (relayout: boolean, animateFrom?: Record<string, { x: number; y: number }>) => {
+    overview = applyFilters({ ...data, focus: null }, state);
+    if (selected && !filterGroup({ ...data, focus: selected }, state).nodes.some((node) => node.id === selected)) {
+      selected = null;
+      sidebarOpen = false;
+      sidebar.hide();
+    }
+    if (selected) {
+      renderFocus(animateFrom ?? view?.positions());
+      return;
+    }
+    const positions = relayout ? undefined : overviewPositions;
+    mount(overview, { positions, animateFrom, selected: null });
+    if (relayout) overviewPositions = undefined;
+  };
+
+  const renderFocus = (animateFrom?: Record<string, { x: number; y: number }>) => {
+    if (!selected) {
+      renderOverview(false, animateFrom);
+      return;
+    }
+    const next = directNeighborhood(data, state, selected);
+    if (!next.nodes.some((node) => node.id === selected)) {
+      selected = null;
+      sidebarOpen = false;
+      sidebar.hide();
+      renderOverview(false, animateFrom);
+      return;
+    }
+    mount(next, { animateFrom, selected });
+  };
+
   const closeSidebar = () => {
+    const previous = view?.positions();
     sidebarOpen = false;
     selected = null;
     sidebar.hide();
-    view?.clear();
-    view?.setSidebarOpen(false);
+    renderOverview(false, previous);
   };
 
   const openSidebar = (id: string) => {
@@ -103,50 +191,6 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
     view?.setSidebarOpen(true);
   };
 
-  const paintDataset = (next: GraphResponse) => {
-    const stops = stopsFor(data, state);
-    graph.dataset.nodes = String(next.nodes.length);
-    graph.dataset.edges = String(next.edges.length);
-    graph.dataset.orphans = String(orphanCount(next));
-    graph.dataset.film = String(next.nodes.filter((node) => categoryFamily(node.category) === "film").length);
-    graph.dataset.stops = stops.join(",");
-    graph.dataset.stop = String(state.connectionStop);
-    graph.dataset.threshold = String(thresholdFor(data, state));
-    list.replaceChildren();
-    for (const node of next.nodes) {
-      const item = document.createElement("li");
-      item.textContent = `${node.label}, ${node.kind}`;
-      item.dataset.id = node.id;
-      item.dataset.category = categoryFamily(node.category) ?? "";
-      list.append(item);
-    }
-  };
-
-  const render = (relayout: boolean) => {
-    const previous = view?.positions();
-    view?.destroy();
-    filtered = applyFilters({ ...data, focus: selected }, state);
-    if (selected && !filtered.nodes.some((node) => node.id === selected)) {
-      selected = null;
-      sidebarOpen = false;
-      sidebar.hide();
-      filtered = applyFilters({ ...data, focus: null }, state);
-    }
-    paintDataset(filtered);
-    view = mountGraph(graph, filtered, {
-      positions: relayout ? undefined : previous,
-      animateFrom: relayout ? previous : undefined,
-      selected,
-      sidebarOpen,
-      onSelect: (id) => {
-        selectNode(id);
-      },
-      onClear: closeSidebar,
-    });
-    if (sidebarOpen && selected) openSidebar(selected);
-    chrome.refresh();
-  };
-
   const reveal = (id: string) => {
     const node = data.nodes.find((item) => item.id === id);
     if (!node) return false;
@@ -155,37 +199,36 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
       state.hiddenCategories = state.hiddenCategories.filter((item) => item !== family);
     }
     if (node.kind === "work") state.includeWorks = true;
-    let next = applyFilters({ ...data, focus: id }, state);
-    if (!next.nodes.some((item) => item.id === id)) {
-      state.connectionStop = 0;
-      next = applyFilters({ ...data, focus: id }, state);
-    }
-    if (!next.nodes.some((item) => item.id === id)) {
-      const group = filterGroup({ ...data, focus: id }, { ...state, connectionStop: 0 });
-      if (!group.nodes.some((item) => item.id === id)) return false;
-      state.connectionStop = 0;
-    }
+    const group = filterGroup({ ...data, focus: id }, { ...state, connectionStop: 0 });
+    if (!group.nodes.some((item) => item.id === id)) return false;
+    overview = applyFilters({ ...data, focus: null }, state);
+    if (!overview.nodes.some((item) => item.id === id)) state.connectionStop = 0;
     return true;
   };
 
   const selectNode = (id: string) => {
     if (!data.nodes.some((node) => node.id === id)) return;
-    if (!filtered.nodes.some((node) => node.id === id) && !reveal(id)) return;
+    if (!overview.nodes.some((node) => node.id === id) && !reveal(id)) return;
+    if (!selected) overviewPositions = view?.positions() ?? overviewPositions;
+    const previous = view?.positions();
     selected = id;
-    if (!filtered.nodes.some((node) => node.id === id)) render(true);
-    openSidebar(id);
-    view?.select(id);
+    sidebarOpen = true;
+    renderFocus(previous);
   };
 
   const chrome = mountChrome(
     app!,
     state,
-    () => render(true),
+    () => {
+      const previous = view?.positions();
+      if (!selected) overviewPositions = undefined;
+      renderOverview(true, previous);
+    },
     () => view,
     () => connectionTypesOf(data.edges.map((edge) => edge.type)),
     (id) => selectNode(id),
     () => selected,
-    () => filtered,
+    () => overview,
     () => stopsFor(data, state),
     () => data.nodes.filter((node) => node.kind !== "work"),
   );
@@ -194,15 +237,7 @@ function showGraph(initial: GraphResponse, requestedFocus: string | null): void 
     if (event.key === "Escape" && sidebarOpen) closeSidebar();
   });
 
-  render(true);
-  const focusId = requestedFocus || initial.focus;
-  if (focusId && data.nodes.some((node) => node.id === focusId)) {
-    const wait = window.setInterval(() => {
-      if (!view) return;
-      window.clearInterval(wait);
-      selectNode(focusId);
-    }, 80);
-  }
+  renderOverview(true);
 }
 
 const loading = document.createElement("p");
