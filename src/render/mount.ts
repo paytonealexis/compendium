@@ -275,8 +275,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
 
   const renderer = new Sigma(graph, container, {
     allowInvalidContainer: true,
-    autoRescale: true,
-    autoCenter: true,
+    autoRescale: !focused,
+    autoCenter: !focused,
     renderLabels: false,
     enableEdgeEvents: false,
     enableCameraRotation: false,
