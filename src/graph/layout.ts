@@ -358,7 +358,7 @@ export function layoutFocusRadial(
   for (const card of ordered) {
     const point = positions[card.id];
     if (!point) continue;
-    const minDist = (selectedCard.width + card.width) / 2 + 28;
+    const minDist = (selectedCard.width + card.width) / 2 + 18;
     const dist = Math.hypot(point.x, point.y) || 0.01;
     if (dist >= minDist) continue;
     positions[card.id] = { x: (point.x / dist) * minDist, y: (point.y / dist) * minDist };

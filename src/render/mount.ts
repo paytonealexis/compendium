@@ -771,19 +771,13 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
           const ux = dx / dist;
           const uy = dy / dist;
           if (a.id !== selected) {
-            let point = { x: attrA.x - ux * push, y: attrA.y - uy * push };
-            if (Math.hypot(point.x, point.y) < Math.hypot(attrA.x, attrA.y)) {
-              point = { x: attrA.x - uy * push, y: attrA.y + ux * push };
-            }
+            const point = { x: attrA.x - ux * push, y: attrA.y - uy * push };
             graph.setNodeAttribute(a.id, "x", point.x);
             graph.setNodeAttribute(a.id, "y", point.y);
             targets[a.id] = point;
           }
           if (b.id !== selected) {
-            let point = { x: attrB.x + ux * push, y: attrB.y + uy * push };
-            if (Math.hypot(point.x, point.y) < Math.hypot(attrB.x, attrB.y)) {
-              point = { x: attrB.x + uy * push, y: attrB.y - ux * push };
-            }
+            const point = { x: attrB.x + ux * push, y: attrB.y + uy * push };
             graph.setNodeAttribute(b.id, "x", point.x);
             graph.setNodeAttribute(b.id, "y", point.y);
             targets[b.id] = point;
