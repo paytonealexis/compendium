@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters } from "./filter";
+import { applyFilters, connectionTypesOf } from "./filter";
 import type { GraphResponse } from "./types";
 
 const graph: GraphResponse = {
@@ -18,6 +18,7 @@ const graph: GraphResponse = {
     edge("E3", "Q4", "Q1", "admiration"),
     edge("E4", "Q5", "Q1", "influence"),
     edge("C:W1:Q1", "W1", "Q1", "catalog"),
+    edge("E5", "Q2", "Q1", "Collaboration"),
   ],
 };
 
@@ -53,7 +54,14 @@ describe("applyFilters", () => {
     const noArt = applyFilters(graph, { ...base, hiddenCategories: ["art"] });
     expect(noArt.nodes.map((node) => node.id)).toEqual(["Q1", "Q3"]);
     const noInfluence = applyFilters(graph, { ...base, hiddenConnections: ["influence"] });
-    expect(noInfluence.edges.map((item) => item.id)).toEqual(["E1", "E3"]);
+    expect(noInfluence.edges.map((item) => item.id)).toEqual(["E1", "E3", "E5"]);
+    const noCollaboration = applyFilters(graph, { ...base, hiddenConnections: ["collaboration"] });
+    expect(noCollaboration.edges.map((item) => item.id)).toEqual(["E1", "E2", "E3", "E4"]);
+    expect(connectionTypesOf(graph.edges.map((item) => item.type))).toEqual([
+      "admiration",
+      "influence",
+      "collaboration",
+    ]);
   });
 
   it("shows a work only when included and its maker is still visible", () => {

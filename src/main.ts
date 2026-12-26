@@ -1,5 +1,5 @@
 import "./style.css";
-import { applyFilters, type FilterState } from "./graph/filter";
+import { applyFilters, connectionTypesOf, type FilterState } from "./graph/filter";
 import type { GraphEdge, GraphNode, GraphResponse } from "./graph/types";
 import { mountChrome } from "./render/chrome";
 import { mountGraph, type GraphView } from "./render/mount";
@@ -75,7 +75,13 @@ function showGraph(initial: GraphResponse): void {
   };
   let view: GraphView | null = null;
   const sidebar = mountSidebar(app!);
-  mountChrome(app!, state, () => render(true), () => view);
+  const chrome = mountChrome(
+    app!,
+    state,
+    () => render(true),
+    () => view,
+    () => connectionTypesOf(data.edges.map((edge) => edge.type)),
+  );
 
   const closeSidebar = () => {
     sidebarOpen = false;
@@ -118,6 +124,7 @@ function showGraph(initial: GraphResponse): void {
       onClear: closeSidebar,
     });
     if (sidebarOpen && selected) openSidebar(selected);
+    chrome.refresh();
   };
 
   const selectNode = async (id: string) => {

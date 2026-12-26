@@ -4,7 +4,6 @@ import { parseServiceAccount } from "../src/graph/service-account.js";
 import { GraphBuildError, type GraphResponse, type SheetTables } from "../src/graph/types.js";
 
 const DATABASE_ID = "1wpHe7lKXh7AlVlk_Q7rSL8EnOYhWJpb9o4xQRl6YbgU";
-const CONNECTIONS_ID = "1ZyZXxxANwRb8nVjxGoQdEJkDzyrZXRZXEa7gVQLcPyY";
 const READONLY_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const CACHE_MS = 5 * 60 * 1000;
@@ -79,12 +78,8 @@ async function batchGet(spreadsheetId: string, ranges: string[], token: string):
 
 async function fetchTables(): Promise<SheetTables> {
   const token = await accessToken();
-  const [entities, connections] = await Promise.all([
-    batchGet(DATABASE_ID, ["Makers", "Works", "Orgs"], token),
-    batchGet(CONNECTIONS_ID, ["edges"], token),
-  ]);
-  const [makers, works, orgs] = entities.map(rowsFromValues);
-  const [edges] = connections.map(rowsFromValues);
+  const ranges = await batchGet(DATABASE_ID, ["Makers", "Works", "Orgs", "Connections"], token);
+  const [makers, works, orgs, edges] = ranges.map(rowsFromValues);
   if (makers.length === 0 || works.length === 0 || orgs.length === 0 || edges.length === 0) {
     throw new GraphBuildError(502, "Could not read the compendium sheets");
   }

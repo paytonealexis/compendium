@@ -2,10 +2,25 @@ import { categoryFamily } from "./categories";
 import type { GraphResponse } from "./types";
 
 export type InfluenceStop = "all" | "x2" | "x3" | "x5" | "x7";
-export type ConnectionType = "admiration" | "influence";
+export type ConnectionType = string;
 
 export const INFLUENCE_STOPS: InfluenceStop[] = ["all", "x2", "x3", "x5", "x7"];
 export const CONNECTION_TYPES: ConnectionType[] = ["admiration", "influence"];
+
+export function connectionType(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/** Admiration and influence stay first. Any other sheet type is appended in name order. */
+export function connectionTypesOf(types: Iterable<string>): string[] {
+  const extra = new Set<string>();
+  for (const value of types) {
+    const kind = connectionType(value);
+    if (!kind || kind === "catalog" || CONNECTION_TYPES.includes(kind)) continue;
+    extra.add(kind);
+  }
+  return [...CONNECTION_TYPES, ...[...extra].sort()];
+}
 
 export interface FilterState {
   influence: InfluenceStop;
@@ -23,9 +38,9 @@ export function minDegree(stop: InfluenceStop): number {
 }
 
 function edgeAllowed(type: string, hidden: Set<string>): boolean {
-  const kind = type.trim().toLowerCase();
-  if (kind === "admiration" || kind === "influence") return !hidden.has(kind);
-  return true;
+  const kind = connectionType(type);
+  if (!kind || kind === "catalog") return true;
+  return !hidden.has(kind);
 }
 
 /**
@@ -35,7 +50,7 @@ function edgeAllowed(type: string, hidden: Set<string>): boolean {
  */
 export function applyFilters(data: GraphResponse, state: FilterState): GraphResponse {
   const hidden = new Set(state.hiddenCategories.map((category) => category.toLowerCase()));
-  const hiddenConnections = new Set(state.hiddenConnections);
+  const hiddenConnections = new Set(state.hiddenConnections.map(connectionType));
   const floor = minDegree(state.influence);
   const keep = new Set<string>();
 

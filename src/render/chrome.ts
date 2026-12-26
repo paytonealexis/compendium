@@ -1,6 +1,6 @@
 import { CATEGORY_FAMILIES, CATEGORY_STYLE } from "../graph/categories";
 import {
-  CONNECTION_TYPES,
+  connectionType,
   INFLUENCE_STOPS,
   type FilterState,
   type InfluenceStop,
@@ -17,7 +17,8 @@ export function mountChrome(
   state: FilterState,
   onFilter: () => void,
   view: () => GraphView | null,
-): void {
+  connectionTypes: () => string[],
+): { refresh: () => void } {
   const logo = document.createElement("button");
   logo.type = "button";
   logo.className = "logo";
@@ -223,42 +224,42 @@ export function mountChrome(
   const typesMenu = document.createElement("div");
   typesMenu.className = "types-menu";
   typesMenu.hidden = true;
+  const listedTypes = () => connectionTypes().map(connectionType).filter(Boolean);
   const paintTypes = () => {
-    const on = CONNECTION_TYPES.length - state.hiddenConnections.length;
+    const menuTypes = listedTypes();
+    const hidden = new Set(state.hiddenConnections.map(connectionType));
+    const on = menuTypes.filter((type) => !hidden.has(type)).length;
     typesButton.replaceChildren();
     const label = document.createElement("span");
     label.textContent = "connection types";
     const count = document.createElement("span");
     count.className = "type-count";
-    count.textContent = `${on}/${CONNECTION_TYPES.length}`;
+    count.textContent = `${on}/${menuTypes.length}`;
     const chevron = document.createElement("span");
     chevron.className = "chevron";
     chevron.innerHTML = `<svg viewBox="0 0 11 9" width="11" height="9" aria-hidden="true"><path d="M1 2.2 5.5 7 10 2.2" fill="none" stroke="#5F544C" stroke-width="1.3"/></svg>`;
     typesButton.append(label, count, chevron);
-  };
-  paintTypes();
-  for (const type of CONNECTION_TYPES) {
-    const option = document.createElement("button");
-    option.type = "button";
-    option.textContent = type;
-    const paint = () => {
-      const shown = !state.hiddenConnections.includes(type);
+    typesMenu.replaceChildren();
+    for (const type of menuTypes) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.textContent = type;
+      const shown = !hidden.has(type);
       option.classList.toggle("is-off", !shown);
       option.setAttribute("aria-pressed", shown ? "true" : "false");
-    };
-    paint();
-    option.addEventListener("click", () => {
-      if (state.hiddenConnections.includes(type)) {
-        state.hiddenConnections = state.hiddenConnections.filter((item) => item !== type);
-      } else {
-        state.hiddenConnections = [...state.hiddenConnections, type];
-      }
-      paint();
-      paintTypes();
-      onFilter();
-    });
-    typesMenu.append(option);
-  }
+      option.addEventListener("click", () => {
+        if (state.hiddenConnections.map(connectionType).includes(type)) {
+          state.hiddenConnections = state.hiddenConnections.filter((item) => connectionType(item) !== type);
+        } else {
+          state.hiddenConnections = [...state.hiddenConnections, type];
+        }
+        paintTypes();
+        onFilter();
+      });
+      typesMenu.append(option);
+    }
+  };
+  paintTypes();
   typesButton.addEventListener("click", () => {
     typesMenu.hidden = !typesMenu.hidden;
   });
@@ -285,4 +286,5 @@ export function mountChrome(
   );
 
   parent.append(logo, top, help, popover, bottomLeft, zoom);
+  return { refresh: paintTypes };
 }

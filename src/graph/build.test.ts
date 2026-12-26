@@ -43,8 +43,9 @@ describe("buildNeighborhood", () => {
         source_kind: "maker",
         target_id: "Q1",
         target_kind: "maker",
-        type: "influence",
-        qualifier: "cited",
+        type: "Influence",
+        qualifier: "",
+        role: "cited",
         evidence_quote: "from ada",
         source_url: "https://example.test/ada",
         source_title: "Ada interview",
@@ -156,6 +157,7 @@ describe("buildNeighborhood", () => {
       source_url: "https://example.test/ada",
       source_title: "Ada interview",
       type: "influence",
+      qualifier: "cited",
     });
   });
 

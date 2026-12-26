@@ -28,7 +28,7 @@ GRAPH_SOURCE=live
 GOOGLE_SERVICE_ACCOUNT_JSON={"type":"service_account",...}
 ```
 
-The value is the raw JSON object on one line. Share both spreadsheets with the service account email as a viewer before trying this.
+The value is the raw JSON object on one line. Share the Compendium Database spreadsheet with the service account email as a viewer before trying this.
 
 The sample fixture is not the full graph. A neighbor opened with `?focus=` locally only shows connections that are in the sample. With live credentials, `/api/graph` reads the sheets and returns that id's verified neighborhood.
 
@@ -63,11 +63,10 @@ Vercel serves `api/graph.ts` as a serverless function. The page calls `GET /api/
 1. In Google Cloud, enable the **Google Sheets API**.
 2. Create a service account and a JSON key.
 3. Paste that JSON into `GOOGLE_SERVICE_ACCOUNT_JSON`. Do not commit it.
-4. Share both spreadsheets with the service account's `client_email` as **Viewer**:
-   - Compendium Database `1wpHe7lKXh7AlVlk_Q7rSL8EnOYhWJpb9o4xQRl6YbgU` (tabs Makers, Works, Orgs)
-   - Connections `1ZyZXxxANwRb8nVjxGoQdEJkDzyrZXRZXEa7gVQLcPyY` (tab `edges`)
+4. Share the Compendium Database spreadsheet with the service account's `client_email` as **Viewer**:
+   - Compendium Database `1wpHe7lKXh7AlVlk_Q7rSL8EnOYhWJpb9o4xQRl6YbgU` (tabs Makers, Works, Orgs, Connections)
 
-The function uses the readonly scope `https://www.googleapis.com/auth/spreadsheets.readonly` and does not write to the sheets. It joins `source_id` / `target_id` to `maker_id` / `work_id` / `org_id` using `source_kind` / `target_kind`, keeps edges whose `status` is `verified`, and skips blank ids, tombstone rows, and ids that are not on the entity tabs. Entity `Check Status` is not a filter. Each returned node includes `totalDegree`, the count of verified edges touching that node in the full edges table. The payload also includes a capped set of works tied to visible makers, either by a verified edge or by `maker_ids` on the Works tab, linked with a catalog edge when no verified edge already joins them. The page opens on creators only and can show those works from the filter bar.
+The function uses the readonly scope `https://www.googleapis.com/auth/spreadsheets.readonly` and does not write to the sheets. It reads those four tabs in one batch and joins `source_id` / `target_id` to `maker_id` / `work_id` / `org_id` using `source_kind` / `target_kind`, keeps edges whose `status` is `verified`, and skips blank ids, tombstone rows, and ids that are not on the entity tabs. Entity `Check Status` is not a filter. Each returned node includes `totalDegree`, the count of verified edges touching that node in the full Connections tab. The connection-types filter matches `type` case-insensitively and can hide any type present on those edges, including types beyond admiration and influence. The payload also includes a capped set of works tied to visible makers, either by a verified edge or by `maker_ids` on the Works tab, linked with a catalog edge when no verified edge already joins them. The page opens on creators only and can show those works from the filter bar.
 
 ## Stack
 
