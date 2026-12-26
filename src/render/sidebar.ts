@@ -2,7 +2,6 @@ import { categoryColor, categorySelectedText } from "../graph/categories";
 import type { GraphEdge, GraphNode, GraphResponse } from "../graph/types";
 
 export interface SidebarHandlers {
-  onClose: () => void;
   onFocus: (id: string) => void;
 }
 
@@ -32,6 +31,11 @@ function worksOf(data: GraphResponse, id: string): GraphNode[] {
   return data.nodes.filter((node) => node.kind === "work" && ids.has(node.id));
 }
 
+function caretSvg(open: boolean): string {
+  const path = open ? "M1 2.2 5.5 7 10 2.2" : "M2.2 1 7 5.5 2.2 10";
+  return `<svg viewBox="0 0 11 9" width="11" height="9" aria-hidden="true"><path d="${path}" fill="none" stroke="#5F544C" stroke-width="1.3"/></svg>`;
+}
+
 export function mountSidebar(parent: HTMLElement): {
   show: (data: GraphResponse, id: string, handlers: SidebarHandlers) => void;
   hide: () => void;
@@ -54,12 +58,12 @@ export function mountSidebar(parent: HTMLElement): {
     pill.textContent = String(count);
     const caret = document.createElement("span");
     caret.className = "caret";
-    caret.textContent = open ? "▾" : "▸";
+    caret.innerHTML = caretSvg(open);
     button.append(label, pill, caret);
     body.hidden = !open;
     button.addEventListener("click", () => {
       body.hidden = !body.hidden;
-      caret.textContent = body.hidden ? "▸" : "▾";
+      caret.innerHTML = caretSvg(!body.hidden);
     });
     wrap.append(button, body);
     return wrap;
@@ -79,13 +83,6 @@ export function mountSidebar(parent: HTMLElement): {
       panel.hidden = false;
       panel.replaceChildren();
 
-      const close = document.createElement("button");
-      close.type = "button";
-      close.className = "sidebar-close";
-      close.setAttribute("aria-label", "close");
-      close.textContent = "×";
-      close.addEventListener("click", handlers.onClose);
-
       const badge = document.createElement("span");
       badge.className = "kind-pill";
       badge.textContent = node.kind;
@@ -94,7 +91,7 @@ export function mountSidebar(parent: HTMLElement): {
 
       const name = document.createElement("h1");
       name.textContent = node.label;
-      panel.append(close, badge, name);
+      panel.append(badge, name);
       if (node.subtitle) {
         const subtitle = document.createElement("p");
         subtitle.className = "sidebar-subtitle";
@@ -163,7 +160,7 @@ export function mountSidebar(parent: HTMLElement): {
           }
           const caret = document.createElement("span");
           caret.className = "caret";
-          caret.textContent = "▸";
+          caret.innerHTML = caretSvg(false);
           head.append(caret);
           const detail = document.createElement("div");
           detail.className = "neighbor-detail";
@@ -188,7 +185,7 @@ export function mountSidebar(parent: HTMLElement): {
           }
           head.addEventListener("click", () => {
             detail.hidden = !detail.hidden;
-            caret.textContent = detail.hidden ? "▸" : "▾";
+            caret.innerHTML = caretSvg(!detail.hidden);
             row.classList.toggle("is-open", !detail.hidden);
           });
           row.append(head, detail);

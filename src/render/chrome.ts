@@ -157,7 +157,9 @@ export function mountChrome(
   influence.className = "panel influence";
   const influenceHead = document.createElement("div");
   influenceHead.className = "panel-head";
-  influenceHead.textContent = "INFLUENCE ↑";
+  influenceHead.innerHTML = `INFLUENCE <svg viewBox="0 0 9 9" width="8.5" height="9" aria-hidden="true"><path d="M4.5 8.2V1.2M1.6 3.8 4.5 1.1 7.4 3.8" fill="none" stroke="#5F544C" stroke-width="1.2"/></svg>`;
+  const sliderWrap = document.createElement("div");
+  sliderWrap.className = "slider-wrap";
   const slider = document.createElement("input");
   slider.type = "range";
   slider.min = "0";
@@ -170,8 +172,8 @@ export function mountChrome(
   const tickButtons = INFLUENCE_STOPS.map((stop) => {
     const tick = document.createElement("button");
     tick.type = "button";
-    tick.textContent = stop;
     tick.dataset.stop = stop;
+    tick.setAttribute("aria-label", stop);
     ticks.append(tick);
     return tick;
   });
@@ -189,7 +191,8 @@ export function mountChrome(
   for (const tick of tickButtons) {
     tick.addEventListener("click", () => setStop((tick.dataset.stop as InfluenceStop) ?? "all"));
   }
-  influence.append(influenceHead, slider, ticks);
+  sliderWrap.append(slider, ticks);
+  influence.append(influenceHead, sliderWrap);
 
   const lower = document.createElement("div");
   lower.className = "panel lower";
@@ -205,7 +208,7 @@ export function mountChrome(
     split.classList.toggle("is-on", state.includeWorks);
   };
   paintWorks();
-  works.append(worksLabel, split);
+  works.append(split, worksLabel);
   works.addEventListener("click", () => {
     state.includeWorks = !state.includeWorks;
     paintWorks();
@@ -222,7 +225,16 @@ export function mountChrome(
   typesMenu.hidden = true;
   const paintTypes = () => {
     const on = CONNECTION_TYPES.length - state.hiddenConnections.length;
-    typesButton.textContent = `connection types ${on}/${CONNECTION_TYPES.length} ▾`;
+    typesButton.replaceChildren();
+    const label = document.createElement("span");
+    label.textContent = "connection types";
+    const count = document.createElement("span");
+    count.className = "type-count";
+    count.textContent = `${on}/${CONNECTION_TYPES.length}`;
+    const chevron = document.createElement("span");
+    chevron.className = "chevron";
+    chevron.innerHTML = `<svg viewBox="0 0 11 9" width="11" height="9" aria-hidden="true"><path d="M1 2.2 5.5 7 10 2.2" fill="none" stroke="#5F544C" stroke-width="1.3"/></svg>`;
+    typesButton.append(label, count, chevron);
   };
   paintTypes();
   for (const type of CONNECTION_TYPES) {
@@ -256,21 +268,21 @@ export function mountChrome(
 
   const zoom = document.createElement("div");
   zoom.className = "zoom";
-  const zoomButton = (label: string, action: () => void) => {
+  const zoomButton = (label: string, svg: string, action: () => void) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = label;
+    button.setAttribute("aria-label", label);
+    button.innerHTML = svg;
     button.addEventListener("click", action);
     zoom.append(button);
   };
-  zoomButton("+", () => view()?.zoomIn());
-  zoomButton("−", () => view()?.zoomOut());
-  const fit = document.createElement("button");
-  fit.type = "button";
-  fit.className = "fit";
-  fit.setAttribute("aria-label", "fit to screen");
-  fit.addEventListener("click", () => view()?.fit());
-  zoom.append(fit);
+  zoomButton("zoom in", `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M9 2.5v13M2.5 9h13" fill="none" stroke="#1E1208" stroke-width="1.8"/></svg>`, () => view()?.zoomIn());
+  zoomButton("zoom out", `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M2.5 9h13" fill="none" stroke="#1E1208" stroke-width="1.8"/></svg>`, () => view()?.zoomOut());
+  zoomButton(
+    "fit to screen",
+    `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4" fill="none" stroke="#1E1208" stroke-width="1.6"/></svg>`,
+    () => view()?.fit(),
+  );
 
   parent.append(logo, top, help, popover, bottomLeft, zoom);
 }

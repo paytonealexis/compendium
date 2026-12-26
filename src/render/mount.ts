@@ -14,9 +14,10 @@ const CARD = "#FCFBFA";
 const INK = "#1E1208";
 const EDGE = "#1E1208";
 const FONT_FAMILY = '"Geist Mono", ui-monospace, monospace';
-const BASE_FONT = 12;
-const BASE_BOX_H = 28;
-const BASE_PAD_X = 10;
+const BASE_FONT = 14.8;
+const BASE_BOX_H = 59;
+const BASE_PAD_X = 30;
+const WORK_RADIUS = 10;
 const RUN_MS = 2600;
 const SETTLE_MS = 700;
 
@@ -28,6 +29,7 @@ type NodeAttributes = {
   color: string;
   kind: NodeKind;
   category: string;
+  subtitle?: string;
   fixed?: boolean;
 };
 
@@ -73,7 +75,9 @@ function metrics(scale: number) {
 function boxWidth(context: CanvasRenderingContext2D, label: string, scale: number): number {
   const box = metrics(scale);
   context.font = box.font;
-  return Math.ceil(box.padX * 2 + context.measureText(label).width);
+  context.letterSpacing = "0.37px";
+  const tracking = Math.max(0, label.length - 1) * 0.37;
+  return Math.ceil(box.padX * 2 + context.measureText(label).width + tracking);
 }
 
 function borderPoint(
@@ -128,6 +132,7 @@ function drawLabel(
   context.lineWidth = 1.5;
   context.strokeRect(left + 0.75, top + 0.75, width - 1.5, box.boxH - 1.5);
   context.font = box.font;
+  context.letterSpacing = "0.37px";
   context.fillStyle = selected ? categorySelectedText(category) : primary;
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -140,23 +145,25 @@ function drawTooltip(
   boxH: number,
   text: string,
 ): void {
-  context.font = `400 11px ${FONT_FAMILY}`;
-  const width = Math.ceil(context.measureText(text).width + 16);
-  const height = 22;
+  context.font = `500 12px ${FONT_FAMILY}`;
+  context.letterSpacing = "1.29px";
+  const width = Math.ceil(context.measureText(text).width + 24.6);
+  const height = 32;
   const left = center.x - width / 2;
-  const top = center.y - boxH / 2 - height - 8;
+  const top = center.y - boxH / 2 - height - 11;
   context.fillStyle = INK;
   context.fillRect(left, top, width, height);
   context.beginPath();
-  context.moveTo(center.x - 5, top + height);
-  context.lineTo(center.x + 5, top + height);
-  context.lineTo(center.x, top + height + 6);
+  context.moveTo(center.x - 8.25, top + height);
+  context.lineTo(center.x + 8.25, top + height);
+  context.lineTo(center.x, top + height + 11);
   context.closePath();
   context.fill();
-  context.fillStyle = CARD;
+  context.fillStyle = "#F1EDEB";
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillText(text, center.x, top + height / 2);
+  context.letterSpacing = "0px";
 }
 
 export function mountGraph(container: HTMLElement, data: GraphResponse, options: MountOptions = {}): GraphView {
@@ -170,10 +177,12 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       color: categoryColor(node.category),
       kind: node.kind,
       category: node.category,
+      subtitle: node.subtitle,
       fixed: false,
     });
   }
   const others = graph.nodes().filter((id) => id !== data.focus);
+  const makerCount = graph.nodes().filter((id) => graph.getNodeAttribute(id, "kind") !== "work").length;
   const saved = options.positions ?? {};
   if (graph.hasNode(data.focus)) {
     const focusPos = saved[data.focus];
@@ -188,7 +197,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       return;
     }
     const angle = (2 * Math.PI * index) / Math.max(others.length, 1) - Math.PI / 2;
-    const radius = graph.order <= 4 ? 0.55 : 1;
+    const radius = makerCount <= 4 ? 0.55 : 1;
     const anchor = options.selected && saved[options.selected] ? saved[options.selected] : { x: 0, y: 0 };
     graph.setNodeAttribute(id, "x", anchor.x + Math.cos(angle) * radius);
     graph.setNodeAttribute(id, "y", anchor.y + Math.sin(angle) * radius);
@@ -225,7 +234,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const boxes: Box[] = [];
   const box = metrics(1);
   let hovered: string | null = null;
-  let selected: string | null = options.selected === undefined ? data.focus : options.selected;
+  let selected: string | null = options.selected ?? null;
   let sidebarOpen = options.sidebarOpen ?? false;
   let press: { id: string; x: number; y: number } | null = null;
   let backgroundPress: { x: number; y: number } | null = null;
@@ -251,10 +260,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     if (width < 2 || height < 2 || !context) return;
 
     const safe = {
-      left: sidebarOpen ? 412 : 28,
-      right: width - 64,
-      top: 88,
-      bottom: height - 168,
+      left: sidebarOpen ? 470 : 36,
+      right: width - 100,
+      top: 104,
+      bottom: height - 180,
     };
     const safeW = Math.max(120, safe.right - safe.left);
     const safeH = Math.max(120, safe.bottom - safe.top);
@@ -270,8 +279,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     let minY = Infinity;
     let maxY = -Infinity;
       graph.forEachNode((_id, attr) => {
-        const halfW = (attr.kind === "work" ? 10 : boxWidth(context, attr.label, 1) / 2) / ratio;
-      const halfH = (attr.kind === "work" ? 10 : box.boxH / 2) / ratio;
+        const halfW = (attr.kind === "work" ? WORK_RADIUS : boxWidth(context, attr.label, 1) / 2) / ratio;
+      const halfH = (attr.kind === "work" ? WORK_RADIUS : box.boxH / 2) / ratio;
       minX = Math.min(minX, attr.x - halfW);
       maxX = Math.max(maxX, attr.x + halfW);
       minY = Math.min(minY, attr.y - halfH);
@@ -283,7 +292,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     const cy = (minY + maxY) / 2;
     let halfW = Math.max((maxX - minX) / 2, 0.2);
     let halfH = Math.max((maxY - minY) / 2, 0.2);
-    if (graph.order <= 6) {
+    if (makerCount <= 6) {
       halfW = Math.max(halfW, halfH, 1.1) * 1.8;
       halfH = halfW;
     }
@@ -298,8 +307,8 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       let bottom = -Infinity;
       graph.forEachNode((_id, attr) => {
         const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-        const halfWidth = attr.kind === "work" ? 10 : boxWidth(context, attr.label, 1) / 2;
-        const halfHeight = attr.kind === "work" ? 10 : box.boxH / 2;
+        const halfWidth = attr.kind === "work" ? WORK_RADIUS : boxWidth(context, attr.label, 1) / 2;
+        const halfHeight = attr.kind === "work" ? WORK_RADIUS : box.boxH / 2;
         left = Math.min(left, center.x - halfWidth);
         right = Math.max(right, center.x + halfWidth);
         top = Math.min(top, center.y - halfHeight);
@@ -322,30 +331,99 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     renderer.refresh();
   };
 
+  const panToSafe = () => {
+    renderer.resize();
+    const { width, height } = renderer.getDimensions();
+    if (width < 2 || height < 2 || !context) return;
+    const safe = {
+      left: sidebarOpen ? 470 : 36,
+      right: width - 100,
+      top: 104,
+      bottom: height - 180,
+    };
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+    graph.forEachNode((_id, attr) => {
+      const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+      const halfWidth = attr.kind === "work" ? WORK_RADIUS : boxWidth(context, attr.label, 1) / 2;
+      const halfHeight = attr.kind === "work" ? WORK_RADIUS : box.boxH / 2;
+      left = Math.min(left, center.x - halfWidth);
+      right = Math.max(right, center.x + halfWidth);
+      top = Math.min(top, center.y - halfHeight);
+      bottom = Math.max(bottom, center.y + halfHeight);
+    });
+    if (!Number.isFinite(left)) return;
+    const dx = (safe.left + safe.right) / 2 - (left + right) / 2;
+    const dy = (safe.top + safe.bottom) / 2 - (top + bottom) / 2;
+    const from = renderer.viewportToFramedGraph({ x: width / 2, y: height / 2 });
+    const to = renderer.viewportToFramedGraph({ x: width / 2 - dx, y: height / 2 - dy });
+    camera.setState({ x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y) });
+    renderer.refresh();
+  };
+
+  const cardsOverflow = () => {
+    const { width, height } = renderer.getDimensions();
+    if (!context) return false;
+    const safe = {
+      left: sidebarOpen ? 470 : 36,
+      right: width - 100,
+      top: 104,
+      bottom: height - 180,
+    };
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+    graph.forEachNode((_id, attr) => {
+      const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+      const halfWidth = attr.kind === "work" ? WORK_RADIUS : boxWidth(context, attr.label, 1) / 2;
+      const halfHeight = attr.kind === "work" ? WORK_RADIUS : box.boxH / 2;
+      left = Math.min(left, center.x - halfWidth);
+      right = Math.max(right, center.x + halfWidth);
+      top = Math.min(top, center.y - halfHeight);
+      bottom = Math.max(bottom, center.y + halfHeight);
+    });
+    if (!Number.isFinite(left)) return false;
+    return left < safe.left - 1 || right > safe.right + 1 || top < safe.top - 1 || bottom > safe.bottom + 1;
+  };
+
+  const makersOf = (workId: string) =>
+    graph.neighbors(workId).filter((neighbor) => graph.getNodeAttribute(neighbor, "kind") !== "work");
+
   const placeWorks = () => {
     if (!context) return;
     const works = graph.nodes().filter((id) => graph.getNodeAttribute(id, "kind") === "work");
     const grouped = new Map<string, string[]>();
     for (const id of works) {
-      const anchorId = graph.neighbors(id).find((neighbor) => graph.getNodeAttribute(neighbor, "kind") !== "work");
-      if (!anchorId) continue;
-      const list = grouped.get(anchorId) ?? [];
+      const makers = makersOf(id);
+      if (makers.length === 0) continue;
+      const key = makers.length >= 2 ? makers.slice(0, 2).sort().join("|") : makers[0];
+      const list = grouped.get(key) ?? [];
       list.push(id);
-      grouped.set(anchorId, list);
+      grouped.set(key, list);
     }
-    for (const [anchorId, ids] of grouped) {
-      const anchor = graph.getNodeAttributes(anchorId);
-      const center = renderer.graphToViewport({ x: anchor.x, y: anchor.y });
-      const half = boxWidth(context, anchor.label, 1) / 2;
+    for (const [key, ids] of grouped) {
+      const ends = key.split("|");
       ids.forEach((id, index) => {
-        const side = index % 2 === 0 ? 1 : -1;
-        const lift = Math.floor(index / 2) * 16;
-        const point = renderer.viewportToGraph({
-          x: center.x + side * (half + 18),
-          y: center.y - 22 - lift,
-        });
-        graph.setNodeAttribute(id, "x", point.x);
-        graph.setNodeAttribute(id, "y", point.y);
+        if (ends.length === 2 && graph.hasNode(ends[0]) && graph.hasNode(ends[1])) {
+          const from = graph.getNodeAttributes(ends[0]);
+          const to = graph.getNodeAttributes(ends[1]);
+          const t = (index + 1) / (ids.length + 1);
+          graph.setNodeAttribute(id, "x", from.x + (to.x - from.x) * t);
+          graph.setNodeAttribute(id, "y", from.y + (to.y - from.y) * t);
+        } else if (graph.hasNode(ends[0])) {
+          const maker = graph.getNodeAttributes(ends[0]);
+          const center = renderer.graphToViewport({ x: maker.x, y: maker.y });
+          const spread = (index - (ids.length - 1) / 2) * 28;
+          const spot = renderer.viewportToGraph({
+            x: center.x + spread,
+            y: center.y + box.boxH / 2 + 16,
+          });
+          graph.setNodeAttribute(id, "x", spot.x);
+          graph.setNodeAttribute(id, "y", spot.y);
+        }
         graph.setNodeAttribute(id, "fixed", true);
       });
     }
@@ -353,23 +431,25 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
 
   const separate = () => {
     if (!context) return;
-    for (let step = 0; step < 28; step++) {
+    for (let step = 0; step < 160; step++) {
       let moved = false;
-      const items = graph.nodes().map((id) => {
-        const attr = graph.getNodeAttributes(id);
-        const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-        const width = attr.kind === "work" ? 18 : boxWidth(context, attr.label, 1);
-        const height = attr.kind === "work" ? 18 : box.boxH;
-        return { id, center, width, height };
-      });
+      const items = graph
+        .nodes()
+        .filter((id) => graph.getNodeAttribute(id, "kind") !== "work")
+        .map((id) => {
+          const attr = graph.getNodeAttributes(id);
+          const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+          return { id, center, width: boxWidth(context, attr.label, 1), height: box.boxH };
+        });
       for (let i = 0; i < items.length; i++) {
         for (let j = i + 1; j < items.length; j++) {
           const a = items[i];
           const b = items[j];
           const dx = b.center.x - a.center.x;
           const dy = b.center.y - a.center.y;
-          const overlapX = (a.width + b.width) / 2 + 8 - Math.abs(dx);
-          const overlapY = (a.height + b.height) / 2 + 6 - Math.abs(dy);
+          const gap = graph.nodes().some((id) => graph.getNodeAttribute(id, "kind") === "work") ? 28 : 18;
+          const overlapX = (a.width + b.width) / 2 + gap - Math.abs(dx);
+          const overlapY = (a.height + b.height) / 2 + gap - Math.abs(dy);
           if (overlapX <= 0 || overlapY <= 0) continue;
           moved = true;
           const alongX = overlapX < overlapY;
@@ -398,20 +478,26 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const settleView = () => {
     const run = () => {
       if (stopped || drag.id) return;
-      separate();
-      if (graph.order <= 6) {
+      for (let pass = 0; pass < 5; pass++) {
+        fit();
+        separate();
+      }
+      if (makerCount <= 6) {
+        const makers = graph.nodes().filter((id) => graph.getNodeAttribute(id, "kind") !== "work");
         let cx = 0;
         let cy = 0;
-        graph.forEachNode((_id, attr) => {
+        for (const id of makers) {
+          const attr = graph.getNodeAttributes(id);
           cx += attr.x;
           cy += attr.y;
-        });
-        cx /= graph.order;
-        cy /= graph.order;
+        }
+        cx /= Math.max(makers.length, 1);
+        cy /= Math.max(makers.length, 1);
         let span = 0;
-        graph.forEachNode((_id, attr) => {
+        for (const id of makers) {
+          const attr = graph.getNodeAttributes(id);
           span = Math.max(span, Math.hypot(attr.x - cx, attr.y - cy));
-        });
+        }
         if (span > 0.55) {
           const scale = 0.55 / span;
           graph.forEachNode((id, attr) => {
@@ -420,8 +506,26 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
           });
         }
       }
-      placeWorks();
       fit();
+      for (let pass = 0; pass < 10; pass++) {
+        separate();
+        if (!cardsOverflow()) break;
+        fit();
+      }
+      separate();
+      for (let pass = 0; pass < 6 && cardsOverflow(); pass++) {
+        fit();
+        separate();
+      }
+      placeWorks();
+      panToSafe();
+      for (let pass = 0; pass < 4 && cardsOverflow(); pass++) {
+        fit();
+        separate();
+        placeWorks();
+        panToSafe();
+      }
+      placeWorks();
     };
     if (document.fonts.status === "loaded") run();
     else document.fonts.ready.then(run).catch(run);
@@ -448,7 +552,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       const shape: Shape =
         attr.kind === "work"
-          ? { circle: renderer.getNodeDisplayData(id)?.size ?? 6 }
+          ? { circle: WORK_RADIUS }
           : { hw: boxWidth(context, attr.label, 1) / 2, hh: box.boxH / 2 };
       return { attr, center, shape };
     };
@@ -480,19 +584,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     if (graph.hasNode(data.focus)) ids.push(data.focus);
     for (const id of ids) {
       const attr = graph.getNodeAttributes(id);
-      if (attr.kind === "work") {
-        const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-        context.globalAlpha = dimmed(id) ? 0.38 : 1;
-        context.fillStyle = categoryColor(attr.category);
-        context.beginPath();
-        context.arc(center.x, center.y, id === selected ? 7 : 5, 0, Math.PI * 2);
-        context.fill();
-        context.globalAlpha = 1;
-        continue;
-      }
+      if (attr.kind === "work") continue;
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       const widthPx = boxWidth(context, attr.label, 1);
-      const isSelected = id === selected || id === data.focus;
+      const isSelected = id === selected;
       context.globalAlpha = dimmed(id) ? 0.38 : 1;
       drawLabel(context, center, widthPx, attr.label, attr.category, isSelected, id === hovered && !isSelected);
       context.globalAlpha = 1;
@@ -505,15 +600,27 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
       });
     }
 
+    for (const id of ids) {
+      const attr = graph.getNodeAttributes(id);
+      if (attr.kind !== "work") continue;
+      const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
+      context.globalAlpha = dimmed(id) ? 0.38 : 1;
+      context.fillStyle = categoryColor(attr.category);
+      context.beginPath();
+      context.arc(center.x, center.y, WORK_RADIUS, 0, Math.PI * 2);
+      context.fill();
+      context.globalAlpha = 1;
+    }
+
     if (hovered && graph.hasNode(hovered) && !drag.id) {
       const attr = graph.getNodeAttributes(hovered);
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
       if (attr.kind === "work") {
         const node = data.nodes.find((item) => item.id === hovered);
         const text = node?.year ? `${attr.label} · ${node.year}` : attr.label;
-        drawTooltip(context, center, 16, text);
+        drawTooltip(context, center, WORK_RADIUS * 2, text);
       } else {
-        drawTooltip(context, center, box.boxH, categoryLabel(attr.category, attr.kind));
+        drawTooltip(context, center, box.boxH, attr.subtitle || categoryLabel(attr.category, attr.kind));
       }
     }
   };
@@ -529,8 +636,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     graph.forEachNode((id, attr) => {
       if (attr.kind !== "work") return;
       const center = renderer.graphToViewport({ x: attr.x, y: attr.y });
-      const radius = renderer.getNodeDisplayData(id)?.size ?? 6;
-      if (Math.hypot(x - center.x, y - center.y) <= radius + 6) found = id;
+      if (Math.hypot(x - center.x, y - center.y) <= WORK_RADIUS + 4) found = id;
     });
     return found;
   };
@@ -538,7 +644,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   const layout = new FA2Layout(graph, {
     settings: {
       gravity: 0.35,
-      scalingRatio: 8,
+      scalingRatio: 16,
       slowDown: 8,
       barnesHutOptimize: false,
       strongGravityMode: false,
@@ -665,12 +771,19 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
   });
 
   const fresh = !options.positions;
-  layout.start();
-  later(fresh ? RUN_MS : SETTLE_MS, () => {
-    if (drag.id) return;
-    layout.stop();
-    settleView();
-  });
+  if (fresh) {
+    layout.start();
+    later(RUN_MS, () => {
+      if (drag.id) return;
+      layout.stop();
+      settleView();
+    });
+  } else {
+    later(0, () => {
+      if (drag.id) return;
+      settleView();
+    });
+  }
 
   const refit = () => {
     if (drag.id || layout.isRunning()) return;
@@ -693,7 +806,7 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     },
     setSidebarOpen: (open: boolean) => {
       sidebarOpen = open;
-      fit();
+      settleView();
     },
     destroy: () => {
       stopped = true;

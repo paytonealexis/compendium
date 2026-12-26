@@ -64,7 +64,7 @@ function showGraph(initial: GraphResponse): void {
   app!.append(graph, list);
 
   let data = initial;
-  let selected: string | null = initial.focus;
+  let selected: string | null = null;
   let sidebarOpen = false;
   const expanded = new Set<string>([initial.focus]);
   const state: FilterState = {
@@ -79,7 +79,7 @@ function showGraph(initial: GraphResponse): void {
 
   const closeSidebar = () => {
     sidebarOpen = false;
-    selected = data.focus;
+    selected = null;
     sidebar.hide();
     render(true);
   };
@@ -88,7 +88,6 @@ function showGraph(initial: GraphResponse): void {
     selected = id;
     sidebarOpen = true;
     sidebar.show(data, id, {
-      onClose: closeSidebar,
       onFocus: (neighborId) => {
         void selectNode(neighborId);
       },
@@ -135,6 +134,10 @@ function showGraph(initial: GraphResponse): void {
     }
     render(true);
   };
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && sidebarOpen) closeSidebar();
+  });
 
   render(false);
 }
