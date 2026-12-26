@@ -91,6 +91,9 @@ describe("layoutFocusRadial", () => {
     const ys = neighbors.map((card) => laid[card.id].y);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(Math.max(...ys) - Math.min(...ys));
     expect(focusCardsOverlap(laid, [selected, ...neighbors])).toBe(false);
+    for (const card of neighbors) {
+      expect(Math.hypot(laid[card.id].x, laid[card.id].y)).toBeGreaterThan((selected.width + card.width) / 2 + 20);
+    }
   });
 
   it("keeps a large direct-neighbor ring from overlapping", () => {
@@ -102,6 +105,9 @@ describe("layoutFocusRadial", () => {
     const selected = { id: "S", width: 168, height: 38 };
     const laid = layoutFocusRadial("S", neighbors, selected);
     expect(focusCardsOverlap(laid, [selected, ...neighbors])).toBe(false);
+    for (const card of neighbors) {
+      expect(Math.hypot(laid[card.id].x, laid[card.id].y)).toBeGreaterThan((selected.width + card.width) / 2 + 20);
+    }
     const radii = neighbors.map((card) => Math.hypot(laid[card.id].x, laid[card.id].y));
     expect(Math.max(...radii)).toBeGreaterThan(Math.min(...radii) + 40);
     expect(Math.max(...radii)).toBeGreaterThan(Math.min(...radii) + 80);
