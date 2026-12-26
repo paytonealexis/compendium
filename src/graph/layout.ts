@@ -110,8 +110,9 @@ function layoutLocal(ids: string[], edges: { source: string; target: string }[],
     positions[id] = { x: attr.x as number, y: attr.y as number };
   });
   const center = centerOf(ids, positions);
+  const open = ids.length > 8 ? 1.85 : 1.35;
   for (const id of ids) {
-    positions[id] = { x: positions[id].x - center.x, y: positions[id].y - center.y };
+    positions[id] = { x: (positions[id].x - center.x) * open, y: (positions[id].y - center.y) * open };
   }
   return positions;
 }
@@ -210,7 +211,7 @@ export function layoutConnectionGraph(
   let centers = layoutMeta(clusters, mainEdges, labels);
   const scale = Math.max(4.6, 140 / Math.max(...centers.map((point) => Math.hypot(point.x, point.y)), 1));
   centers = centers.map((point) => ({ x: point.x * scale, y: point.y * scale }));
-  centers = separateCenters(clusters, centers, radii, 68);
+  centers = separateCenters(clusters, centers, radii, 88);
 
   clusters.forEach((cluster, index) => {
     for (const id of cluster) {

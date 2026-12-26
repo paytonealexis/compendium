@@ -794,10 +794,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     const overlaps = (box: Box) =>
       placed.some(
         (other) =>
-          box.left < other.left + other.width + 22 &&
-          box.left + box.width + 22 > other.left &&
-          box.top < other.top + other.height + 18 &&
-          box.top + box.height + 18 > other.top,
+          box.left < other.left + other.width + 28 &&
+          box.left + box.width + 28 > other.left &&
+          box.top < other.top + other.height + 22 &&
+          box.top + box.height + 22 > other.top,
       );
     if (!selected) {
       for (const id of makers) {
@@ -866,22 +866,19 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     }
     const selectedBox = selected ? cardBoxes.find((box) => box.id === selected) : undefined;
     if (selectedBox) {
-      for (const box of cardBoxes) {
-        if (box.id === selectedBox.id) continue;
-        const overlapX = Math.min(box.left + box.width, selectedBox.left + selectedBox.width) - Math.max(box.left, selectedBox.left);
-        const overlapY = Math.min(box.top + box.height, selectedBox.top + selectedBox.height) - Math.max(box.top, selectedBox.top);
-        if (overlapX <= 0 || overlapY <= 0) continue;
-        const boxCx = box.left + box.width / 2;
-        const selectedCx = selectedBox.left + selectedBox.width / 2;
-        const shiftX = overlapX + 10;
-        box.left += boxCx >= selectedCx ? shiftX : -shiftX;
-        const stillOverlapX = Math.min(box.left + box.width, selectedBox.left + selectedBox.width) - Math.max(box.left, selectedBox.left);
-        const stillOverlapY = Math.min(box.top + box.height, selectedBox.top + selectedBox.height) - Math.max(box.top, selectedBox.top);
-        if (stillOverlapX > 0 && stillOverlapY > 0) {
-          const boxCy = box.top + box.height / 2;
-          const selectedCy = selectedBox.top + selectedBox.height / 2;
-          const shiftY = stillOverlapY + 10;
-          box.top += boxCy >= selectedCy ? shiftY : -shiftY;
+      for (let pass = 0; pass < 6; pass++) {
+        for (const box of cardBoxes) {
+          if (box.id === selectedBox.id) continue;
+          for (const other of cardBoxes) {
+            if (other.id === box.id) continue;
+            const overlapX = Math.min(box.left + box.width, other.left + other.width) - Math.max(box.left, other.left);
+            const overlapY = Math.min(box.top + box.height, other.top + other.height) - Math.max(box.top, other.top);
+            if (overlapX <= 0 || overlapY <= 0) continue;
+            const boxCx = box.left + box.width / 2;
+            const otherCx = other.left + other.width / 2;
+            if (overlapX < overlapY) box.left += (boxCx >= otherCx ? 1 : -1) * (overlapX + 8);
+            else box.top += ((box.top + box.height / 2) >= (other.top + other.height / 2) ? 1 : -1) * (overlapY + 8);
+          }
         }
       }
     }
