@@ -23,7 +23,7 @@ const FONT_FAMILY = '"Geist Mono", ui-monospace, monospace';
 const BASE_FONT = 11.5;
 const BASE_BOX_H = 38;
 const BASE_PAD_X = 18;
-const WORK_RADIUS = 7;
+const WORK_RADIUS = 3.5;
 const RUN_MS = 2600;
 const SETTLE_MS = 700;
 
@@ -430,14 +430,37 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     });
     camera.setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
     renderer.refresh();
-    const focus = graph.getNodeAttributes(focusId);
-    const center = renderer.graphToViewport({ x: focus.x, y: focus.y });
-    const dx = (safe.left + safe.right) / 2 - center.x;
-    const dy = (safe.top + safe.bottom) / 2 - center.y;
+    const neighborhoodBounds = () => {
+      let left = Infinity;
+      let right = -Infinity;
+      let top = Infinity;
+      let bottom = -Infinity;
+      for (const id of ids) {
+        if (!graph.hasNode(id)) continue;
+        const attr = graph.getNodeAttributes(id);
+        const point = renderer.graphToViewport({ x: attr.x, y: attr.y });
+        const halfW = attr.kind === "work" ? WORK_RADIUS : cardWidth(attr.label) / 2;
+        const halfH = attr.kind === "work" ? WORK_RADIUS : cardBox().boxH / 2;
+        left = Math.min(left, point.x - halfW);
+        right = Math.max(right, point.x + halfW);
+        top = Math.min(top, point.y - halfH);
+        bottom = Math.max(bottom, point.y + halfH);
+      }
+      return { left, right, top, bottom };
+    };
+    for (let pass = 0; pass < 8; pass++) {
+      const bounds = neighborhoodBounds();
+      if (bounds.left >= safe.left && bounds.right <= safe.right && bounds.top >= safe.top && bounds.bottom <= safe.bottom) break;
+      camera.setState({ ratio: camera.ratio * 1.08 });
+      renderer.refresh();
+    }
+    const fitted = neighborhoodBounds();
+    const dx = (safe.left + safe.right) / 2 - (fitted.left + fitted.right) / 2;
+    const dy = (safe.top + safe.bottom) / 2 - (fitted.top + fitted.bottom) / 2;
     const from = renderer.viewportToFramedGraph({ x: width / 2, y: height / 2 });
     const to = renderer.viewportToFramedGraph({ x: width / 2 - dx, y: height / 2 - dy });
     camera.animate(
-      { x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y), ratio: 1 },
+      { x: camera.x + (to.x - from.x), y: camera.y + (to.y - from.y), ratio: camera.ratio },
       { duration: 420 },
     );
   };
@@ -771,10 +794,10 @@ export function mountGraph(container: HTMLElement, data: GraphResponse, options:
     const overlaps = (box: Box) =>
       placed.some(
         (other) =>
-          box.left < other.left + other.width + 14 &&
-          box.left + box.width + 14 > other.left &&
-          box.top < other.top + other.height + 12 &&
-          box.top + box.height + 12 > other.top,
+          box.left < other.left + other.width + 22 &&
+          box.left + box.width + 22 > other.left &&
+          box.top < other.top + other.height + 18 &&
+          box.top + box.height + 18 > other.top,
       );
     if (!selected) {
       for (const id of makers) {

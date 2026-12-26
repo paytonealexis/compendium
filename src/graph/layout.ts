@@ -99,8 +99,8 @@ function layoutLocal(ids: string[], edges: { source: string; target: string }[],
       linLogMode: true,
       outboundAttractionDistribution: true,
       adjustSizes: false,
-      gravity: 0.8,
-      scalingRatio: 6,
+      gravity: 0.25,
+      scalingRatio: 10,
       strongGravityMode: false,
       barnesHutOptimize: ids.length > 40,
       slowDown: 2,
@@ -208,9 +208,9 @@ export function layoutConnectionGraph(
   const local = clusters.map((cluster) => layoutLocal(cluster, mainEdges, Math.max(6, Math.sqrt(cluster.length) * 2.2)));
   const radii = clusters.map((cluster, index) => radiusOf(cluster, local[index]) + 4);
   let centers = layoutMeta(clusters, mainEdges, labels);
-  const scale = Math.max(3.4, 90 / Math.max(...centers.map((point) => Math.hypot(point.x, point.y)), 1));
+  const scale = Math.max(4.6, 140 / Math.max(...centers.map((point) => Math.hypot(point.x, point.y)), 1));
   centers = centers.map((point) => ({ x: point.x * scale, y: point.y * scale }));
-  centers = separateCenters(clusters, centers, radii, 42);
+  centers = separateCenters(clusters, centers, radii, 68);
 
   clusters.forEach((cluster, index) => {
     for (const id of cluster) {
@@ -223,33 +223,30 @@ export function layoutConnectionGraph(
   const mainRadius = Math.max(mainBox.maxX - mainBox.minX, mainBox.maxY - mainBox.minY) / 2;
   const satellites = groups.slice(1).sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
   const placed: Box[] = [mainBox];
+  const golden = Math.PI * (3 - Math.sqrt(5));
   satellites.forEach((group, index) => {
     const localPos = layoutLocal(group, edges, Math.max(3, Math.sqrt(group.length) * 1.8));
     const width = Math.max(boundsOf(group, localPos).maxX - boundsOf(group, localPos).minX, 3);
     const height = Math.max(boundsOf(group, localPos).maxY - boundsOf(group, localPos).minY, 3);
     const prominent = group.length >= 10;
-    let radius = mainRadius + (prominent ? 36 : 78) + Math.max(width, height);
+    const pad = prominent ? 40 : 52;
     let chosen: Point | null = null;
-    for (let ring = 0; ring < 60 && !chosen; ring++) {
-      const steps = Math.max(12, Math.round((Math.PI * 2 * radius) / Math.max(width, height, 10)));
-      for (let step = 0; step < steps; step++) {
-        const angle = (Math.PI * 2 * (step + (index % 5) * 0.13)) / steps - Math.PI / 2;
-        const x = Math.cos(angle) * radius;
-        const y = Math.sin(angle) * radius;
-        const candidate: Box = {
-          minX: x - width / 2,
-          maxX: x + width / 2,
-          minY: y - height / 2,
-          maxY: y + height / 2,
-        };
-        if (placed.some((other) => overlaps(candidate, other, prominent ? 28 : 36))) continue;
-        chosen = { x, y };
-        placed.push(candidate);
-        break;
-      }
-      radius += Math.max(width, height) + 28;
+    for (let attempt = 0; attempt < 240 && !chosen; attempt++) {
+      const angle = (index + attempt) * golden;
+      const radius = mainRadius + (prominent ? 48 : 96) + Math.sqrt(index + attempt + 1) * (prominent ? 18 : 14);
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      const candidate: Box = {
+        minX: x - width / 2,
+        maxX: x + width / 2,
+        minY: y - height / 2,
+        maxY: y + height / 2,
+      };
+      if (placed.some((other) => overlaps(candidate, other, pad))) continue;
+      chosen = { x, y };
+      placed.push(candidate);
     }
-    const target = chosen ?? { x: radius, y: 0 };
+    const target = chosen ?? { x: mainRadius + 120 + index * 8, y: 0 };
     for (const id of group) {
       const point = localPos[id] ?? { x: 0, y: 0 };
       positions[id] = { x: point.x + target.x, y: point.y + target.y };
@@ -279,7 +276,7 @@ export function spaceCommunities(
   const next = { ...positions };
   const centers = groups.map((group) => centerOf(group, next));
   const radii = groups.map((group) => radiusOf(group, next));
-  const spaced = separateCenters(groups, centers, radii, padding);
+  const spaced = separateCenters(groups, centers, radii, Math.max(padding, 64));
   groups.forEach((group, index) => {
     const dx = spaced[index].x - centers[index].x;
     const dy = spaced[index].y - centers[index].y;
@@ -303,6 +300,8 @@ export function packSatelliteComponents(
   const mainBox = boundsOf(main, next);
   const placed: Box[] = [mainBox];
   const satellites = groups.slice(1).sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const mainRadius = Math.max(mainBox.maxX - mainBox.minX, mainBox.maxY - mainBox.minY) / 2;
   satellites.forEach((group, index) => {
     const box = boundsOf(group, next);
     const gx = (box.minX + box.maxX) / 2;
@@ -310,31 +309,23 @@ export function packSatelliteComponents(
     const width = Math.max(box.maxX - box.minX, 2);
     const height = Math.max(box.maxY - box.minY, 2);
     const prominent = group.length >= 10;
-    let radius =
-      Math.max(mainBox.maxX - mainBox.minX, mainBox.maxY - mainBox.minY) * 0.58 +
-      (prominent ? 40 : 86) +
-      Math.max(width, height);
     let chosen: Point | null = null;
-    for (let ring = 0; ring < 60 && !chosen; ring++) {
-      const steps = Math.max(12, Math.round((Math.PI * 2 * radius) / Math.max(width, height, 10)));
-      for (let step = 0; step < steps; step++) {
-        const angle = (Math.PI * 2 * (step + (index % 5) * 0.13)) / steps - Math.PI / 2;
-        const x = Math.cos(angle) * radius;
-        const y = Math.sin(angle) * radius;
-        const candidate: Box = {
-          minX: x - width / 2,
-          maxX: x + width / 2,
-          minY: y - height / 2,
-          maxY: y + height / 2,
-        };
-        if (placed.some((other) => overlaps(candidate, other, padding))) continue;
-        chosen = { x, y };
-        placed.push(candidate);
-        break;
-      }
-      radius += Math.max(width, height) + padding;
+    for (let attempt = 0; attempt < 240 && !chosen; attempt++) {
+      const angle = (index + attempt) * golden;
+      const radius = mainRadius + (prominent ? 52 : 108) + Math.sqrt(index + attempt + 1) * (prominent ? 18 : 15);
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      const candidate: Box = {
+        minX: x - width / 2,
+        maxX: x + width / 2,
+        minY: y - height / 2,
+        maxY: y + height / 2,
+      };
+      if (placed.some((other) => overlaps(candidate, other, Math.max(padding, prominent ? 40 : 52)))) continue;
+      chosen = { x, y };
+      placed.push(candidate);
     }
-    const target = chosen ?? { x: radius, y: 0 };
+    const target = chosen ?? { x: mainRadius + 140 + index * 8, y: 0 };
     for (const id of group) {
       const point = next[id] ?? { x: 0, y: 0 };
       next[id] = { x: point.x - gx + target.x, y: point.y - gy + target.y };
